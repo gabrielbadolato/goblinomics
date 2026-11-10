@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: Goblinomics
+## Notes: Preços do Goblinomics na dica do item (dados baixados pelo atualizar.bat)
+## Version: 1.61
+## OptionalDeps: Routes, GatherMate2
+## SavedVariables: GoblinomicsOpcoes
+Dados.lua
+RelevoDados.lua
+Goblinomics.lua
+Relevo.lua
+Janela.lua

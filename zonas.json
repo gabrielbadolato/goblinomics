@@ -1,0 +1,3070 @@
+{
+ "_leia": "Onde cada material de coleta nasce. origem 'questie' = QuestieDB, posições do Classic convertidas para o Forever; 'forever' = QuestieDB, material que só existe no Forever (registros de jogadores); 'classic' = tabela feita à mão, não conferida; 'guilda' = confirmado por alguém da guilda no Forever (a ferramenta não mexe). zonas vem do mapa com mais pontos para o com menos; pontos = quantos pontos de coleta a base tem em cada um (os de origem 'forever' são inflados e não se comparam com os outros). raro = fica fora da média do mapa. nivel null = mapa novo do Forever, faixa desconhecida. Material de 'profissoes' sem entrada em 'materiais' aparece no site como 'sem mapa conhecido'.",
+ "_fonte": "Ervas e minérios: QuestieDB (https://github.com/Questie/QuestieDB), commit 4377c98 2026-11-24, licença GPL-3.0; gerado por ferramentas/questie_zonas.py. Esfolamento: tabela do Classic feita à mão.",
+ "zonas": {
+  "durotar": {
+   "pt": "Durotar",
+   "en": "Durotar",
+   "nivel": [
+    1,
+    10
+   ]
+  },
+  "mulgore": {
+   "pt": "Mulgore",
+   "en": "Mulgore",
+   "nivel": [
+    1,
+    10
+   ]
+  },
+  "tirisfal": {
+   "pt": "Clareiras de Tirisfal",
+   "en": "Tirisfal Glades",
+   "nivel": [
+    1,
+    10
+   ]
+  },
+  "elwynn": {
+   "pt": "Floresta de Elwynn",
+   "en": "Elwynn Forest",
+   "nivel": [
+    1,
+    10
+   ]
+  },
+  "dunmorogh": {
+   "pt": "Dun Morogh",
+   "en": "Dun Morogh",
+   "nivel": [
+    1,
+    10
+   ]
+  },
+  "teldrassil": {
+   "pt": "Teldrassil",
+   "en": "Teldrassil",
+   "nivel": [
+    1,
+    10
+   ]
+  },
+  "barrens": {
+   "pt": "Sertões",
+   "en": "The Barrens",
+   "nivel": [
+    10,
+    25
+   ]
+  },
+  "silverpine": {
+   "pt": "Floresta de Pinhaprata",
+   "en": "Silverpine Forest",
+   "nivel": [
+    10,
+    20
+   ]
+  },
+  "westfall": {
+   "pt": "Cerro Oeste",
+   "en": "Westfall",
+   "nivel": [
+    10,
+    20
+   ]
+  },
+  "lochmodan": {
+   "pt": "Loch Modan",
+   "en": "Loch Modan",
+   "nivel": [
+    10,
+    20
+   ]
+  },
+  "darkshore": {
+   "pt": "Costa Negra",
+   "en": "Darkshore",
+   "nivel": [
+    10,
+    20
+   ]
+  },
+  "stonetalon": {
+   "pt": "Montanhas Pedragarra",
+   "en": "Stonetalon Mountains",
+   "nivel": [
+    15,
+    27
+   ]
+  },
+  "redridge": {
+   "pt": "Montanhas Cristarrubra",
+   "en": "Redridge Mountains",
+   "nivel": [
+    15,
+    25
+   ]
+  },
+  "ashenvale": {
+   "pt": "Vale Gris",
+   "en": "Ashenvale",
+   "nivel": [
+    18,
+    30
+   ]
+  },
+  "duskwood": {
+   "pt": "Floresta do Crepúsculo",
+   "en": "Duskwood",
+   "nivel": [
+    18,
+    30
+   ]
+  },
+  "hillsbrad": {
+   "pt": "Contraforte de Eira dos Montes",
+   "en": "Hillsbrad Foothills",
+   "nivel": [
+    20,
+    30
+   ]
+  },
+  "wetlands": {
+   "pt": "Pantanal",
+   "en": "Wetlands",
+   "nivel": [
+    20,
+    30
+   ]
+  },
+  "thousandneedles": {
+   "pt": "Mil Agulhas",
+   "en": "Thousand Needles",
+   "nivel": [
+    25,
+    35
+   ]
+  },
+  "alterac": {
+   "pt": "Montanhas de Alterac",
+   "en": "Alterac Mountains",
+   "nivel": [
+    30,
+    40
+   ]
+  },
+  "arathi": {
+   "pt": "Planalto Arathi",
+   "en": "Arathi Highlands",
+   "nivel": [
+    30,
+    40
+   ]
+  },
+  "stranglethorn": {
+   "pt": "Selva do Espinhaço",
+   "en": "Stranglethorn Vale",
+   "nivel": [
+    30,
+    45
+   ]
+  },
+  "desolace": {
+   "pt": "Desolação",
+   "en": "Desolace",
+   "nivel": [
+    30,
+    40
+   ]
+  },
+  "dustwallow": {
+   "pt": "Pântano Vadeoso",
+   "en": "Dustwallow Marsh",
+   "nivel": [
+    35,
+    45
+   ]
+  },
+  "badlands": {
+   "pt": "Ermos",
+   "en": "Badlands",
+   "nivel": [
+    35,
+    45
+   ]
+  },
+  "swamp": {
+   "pt": "Pântano das Mágoas",
+   "en": "Swamp of Sorrows",
+   "nivel": [
+    35,
+    45
+   ]
+  },
+  "tanaris": {
+   "pt": "Tanaris",
+   "en": "Tanaris",
+   "nivel": [
+    40,
+    50
+   ]
+  },
+  "feralas": {
+   "pt": "Feralas",
+   "en": "Feralas",
+   "nivel": [
+    40,
+    50
+   ]
+  },
+  "hinterlands": {
+   "pt": "Terras Agrestes",
+   "en": "The Hinterlands",
+   "nivel": [
+    40,
+    50
+   ]
+  },
+  "searing": {
+   "pt": "Garganta Abrasadora",
+   "en": "Searing Gorge",
+   "nivel": [
+    43,
+    50
+   ]
+  },
+  "azshara": {
+   "pt": "Azshara",
+   "en": "Azshara",
+   "nivel": [
+    45,
+    55
+   ]
+  },
+  "blasted": {
+   "pt": "Barreira do Inferno",
+   "en": "Blasted Lands",
+   "nivel": [
+    45,
+    55
+   ]
+  },
+  "ungoro": {
+   "pt": "Cratera Un'Goro",
+   "en": "Un'Goro Crater",
+   "nivel": [
+    48,
+    55
+   ]
+  },
+  "felwood": {
+   "pt": "Selva Maleva",
+   "en": "Felwood",
+   "nivel": [
+    48,
+    55
+   ]
+  },
+  "burningsteppes": {
+   "pt": "Estepes Ardentes",
+   "en": "Burning Steppes",
+   "nivel": [
+    50,
+    58
+   ]
+  },
+  "wpl": {
+   "pt": "Terras Pestilentas Ocidentais",
+   "en": "Western Plaguelands",
+   "nivel": [
+    51,
+    58
+   ]
+  },
+  "epl": {
+   "pt": "Terras Pestilentas Orientais",
+   "en": "Eastern Plaguelands",
+   "nivel": [
+    53,
+    60
+   ]
+  },
+  "winterspring": {
+   "pt": "Hibérnia",
+   "en": "Winterspring",
+   "nivel": [
+    53,
+    60
+   ]
+  },
+  "silithus": {
+   "pt": "Silithus",
+   "en": "Silithus",
+   "nivel": [
+    55,
+    60
+   ]
+  },
+  "zephras": {
+   "pt": "Zephras Isle",
+   "en": "Zephras Isle",
+   "nivel": null
+  },
+  "hyjal": {
+   "pt": "Monte Hyjal",
+   "en": "Mount Hyjal",
+   "nivel": [
+    55,
+    60
+   ]
+  },
+  "riverglades": {
+   "pt": "Riverglades",
+   "en": "Riverglades",
+   "nivel": null
+  }
+ },
+ "profissoes": {
+  "182": [
+   2447,
+   765,
+   2449,
+   785,
+   2450,
+   2452,
+   3820,
+   2453,
+   3355,
+   3369,
+   3356,
+   3357,
+   3818,
+   3821,
+   3358,
+   3819,
+   4625,
+   8831,
+   8836,
+   8838,
+   8839,
+   8845,
+   8846,
+   13464,
+   13463,
+   13465,
+   13466,
+   13467,
+   13468,
+   248821,
+   248822,
+   248823,
+   249274,
+   249399,
+   249424
+  ],
+  "186": [
+   2770,
+   2835,
+   2771,
+   2836,
+   2775,
+   2772,
+   2838,
+   2776,
+   3858,
+   7912,
+   7911,
+   10620,
+   12365,
+   11370,
+   248815,
+   249391,
+   249425,
+   249426
+  ],
+  "393": [
+   2934,
+   2318,
+   783,
+   2319,
+   4232,
+   4234,
+   4235,
+   4304,
+   8169,
+   8170,
+   8171,
+   5082,
+   6470,
+   6471,
+   7428,
+   8167,
+   8368,
+   8154,
+   15408,
+   8165,
+   15415,
+   15412,
+   15416,
+   15423,
+   15417,
+   15422,
+   15419,
+   249427,
+   249428,
+   249429,
+   248825,
+   248824
+  ]
+ },
+ "materiais": {
+  "2447": {
+   "zonas": [
+    "durotar",
+    "mulgore",
+    "tirisfal",
+    "barrens",
+    "silverpine",
+    "elwynn",
+    "dunmorogh",
+    "zephras",
+    "teldrassil",
+    "westfall",
+    "lochmodan"
+   ],
+   "pontos": [
+    178,
+    159,
+    136,
+    123,
+    90,
+    90,
+    81,
+    74,
+    61,
+    58,
+    47
+   ],
+   "origem": "questie"
+  },
+  "765": {
+   "zonas": [
+    "durotar",
+    "mulgore",
+    "barrens",
+    "silverpine",
+    "elwynn",
+    "tirisfal",
+    "lochmodan",
+    "dunmorogh",
+    "darkshore",
+    "westfall",
+    "teldrassil",
+    "zephras"
+   ],
+   "pontos": [
+    262,
+    195,
+    142,
+    126,
+    124,
+    123,
+    108,
+    91,
+    75,
+    66,
+    66,
+    54
+   ],
+   "origem": "questie"
+  },
+  "2449": {
+   "zonas": [
+    "barrens",
+    "durotar",
+    "elwynn",
+    "dunmorogh",
+    "westfall",
+    "mulgore",
+    "tirisfal",
+    "teldrassil",
+    "silverpine",
+    "redridge",
+    "darkshore",
+    "lochmodan"
+   ],
+   "pontos": [
+    187,
+    79,
+    78,
+    64,
+    63,
+    59,
+    52,
+    45,
+    38,
+    33,
+    31,
+    30
+   ],
+   "origem": "questie"
+  },
+  "785": {
+   "zonas": [
+    "barrens",
+    "westfall",
+    "darkshore",
+    "ashenvale",
+    "silverpine",
+    "redridge",
+    "lochmodan",
+    "wetlands",
+    "duskwood",
+    "stonetalon"
+   ],
+   "pontos": [
+    309,
+    95,
+    89,
+    86,
+    75,
+    74,
+    57,
+    50,
+    44,
+    32
+   ],
+   "origem": "questie"
+  },
+  "2450": {
+   "zonas": [
+    "barrens",
+    "duskwood",
+    "westfall",
+    "ashenvale",
+    "darkshore",
+    "redridge",
+    "silverpine",
+    "wetlands",
+    "lochmodan",
+    "hillsbrad",
+    "stonetalon"
+   ],
+   "pontos": [
+    169,
+    126,
+    99,
+    86,
+    81,
+    78,
+    69,
+    66,
+    49,
+    48,
+    43
+   ],
+   "origem": "questie"
+  },
+  "2452": {
+   "zonas": [
+    "barrens",
+    "ashenvale",
+    "westfall",
+    "duskwood",
+    "darkshore",
+    "redridge",
+    "silverpine",
+    "wetlands",
+    "lochmodan",
+    "hillsbrad",
+    "stonetalon"
+   ],
+   "pontos": [
+    367,
+    156,
+    154,
+    150,
+    145,
+    109,
+    107,
+    89,
+    75,
+    67,
+    54
+   ],
+   "origem": "questie",
+   "raro": true
+  },
+  "3820": {
+   "zonas": [
+    "ashenvale",
+    "barrens",
+    "stranglethorn",
+    "wetlands",
+    "hillsbrad",
+    "darkshore",
+    "westfall",
+    "feralas",
+    "desolace"
+   ],
+   "pontos": [
+    101,
+    92,
+    83,
+    79,
+    65,
+    58,
+    29,
+    28,
+    22
+   ],
+   "origem": "questie"
+  },
+  "2453": {
+   "zonas": [
+    "barrens",
+    "stonetalon",
+    "duskwood",
+    "wetlands",
+    "redridge",
+    "hillsbrad",
+    "ashenvale",
+    "westfall",
+    "lochmodan",
+    "silverpine",
+    "thousandneedles",
+    "darkshore",
+    "desolace"
+   ],
+   "pontos": [
+    183,
+    159,
+    148,
+    147,
+    147,
+    139,
+    132,
+    131,
+    94,
+    87,
+    82,
+    79,
+    63
+   ],
+   "origem": "questie"
+  },
+  "3355": {
+   "zonas": [
+    "arathi",
+    "stonetalon",
+    "wetlands",
+    "barrens",
+    "duskwood",
+    "stranglethorn",
+    "thousandneedles",
+    "hillsbrad",
+    "ashenvale",
+    "redridge",
+    "westfall",
+    "silverpine",
+    "alterac",
+    "lochmodan"
+   ],
+   "pontos": [
+    156,
+    117,
+    89,
+    82,
+    70,
+    65,
+    60,
+    49,
+    46,
+    43,
+    40,
+    37,
+    31,
+    31
+   ],
+   "origem": "questie"
+  },
+  "3369": {
+   "zonas": [
+    "duskwood",
+    "desolace",
+    "wetlands",
+    "arathi",
+    "alterac",
+    "barrens"
+   ],
+   "pontos": [
+    41,
+    23,
+    18,
+    8,
+    7,
+    4
+   ],
+   "origem": "questie"
+  },
+  "3356": {
+   "zonas": [
+    "tanaris",
+    "duskwood",
+    "barrens",
+    "stranglethorn",
+    "wetlands",
+    "hillsbrad",
+    "ashenvale",
+    "stonetalon",
+    "arathi",
+    "redridge",
+    "westfall",
+    "silverpine",
+    "thousandneedles",
+    "lochmodan",
+    "alterac"
+   ],
+   "pontos": [
+    107,
+    83,
+    81,
+    77,
+    75,
+    63,
+    58,
+    48,
+    47,
+    43,
+    40,
+    37,
+    36,
+    31,
+    30
+   ],
+   "origem": "questie"
+  },
+  "3357": {
+   "zonas": [
+    "stranglethorn",
+    "wetlands",
+    "arathi",
+    "alterac",
+    "dustwallow",
+    "duskwood",
+    "hillsbrad",
+    "redridge",
+    "swamp",
+    "desolace",
+    "ashenvale",
+    "feralas"
+   ],
+   "pontos": [
+    120,
+    102,
+    92,
+    73,
+    58,
+    52,
+    50,
+    49,
+    44,
+    38,
+    35,
+    31
+   ],
+   "origem": "questie"
+  },
+  "3818": {
+   "zonas": [
+    "stranglethorn",
+    "arathi",
+    "swamp",
+    "alterac",
+    "dustwallow",
+    "badlands",
+    "hinterlands",
+    "duskwood",
+    "desolace",
+    "hillsbrad"
+   ],
+   "pontos": [
+    98,
+    97,
+    73,
+    68,
+    43,
+    40,
+    40,
+    32,
+    25,
+    19
+   ],
+   "origem": "questie"
+  },
+  "3821": {
+   "zonas": [
+    "stranglethorn",
+    "arathi",
+    "swamp",
+    "alterac",
+    "hinterlands",
+    "badlands",
+    "dustwallow",
+    "feralas",
+    "duskwood"
+   ],
+   "pontos": [
+    262,
+    171,
+    122,
+    105,
+    69,
+    53,
+    50,
+    47,
+    32
+   ],
+   "origem": "questie"
+  },
+  "3358": {
+   "zonas": [
+    "stranglethorn",
+    "arathi",
+    "swamp",
+    "alterac",
+    "dustwallow",
+    "badlands",
+    "hinterlands",
+    "feralas",
+    "desolace"
+   ],
+   "pontos": [
+    249,
+    118,
+    86,
+    59,
+    51,
+    40,
+    39,
+    31,
+    25
+   ],
+   "origem": "questie"
+  },
+  "3819": {
+   "zonas": [
+    "alterac"
+   ],
+   "pontos": [
+    34
+   ],
+   "origem": "questie"
+  },
+  "4625": {
+   "zonas": [
+    "tanaris",
+    "searing",
+    "stranglethorn",
+    "blasted",
+    "arathi",
+    "badlands",
+    "dustwallow",
+    "hinterlands",
+    "desolace",
+    "azshara",
+    "swamp",
+    "alterac",
+    "burningsteppes"
+   ],
+   "pontos": [
+    99,
+    77,
+    57,
+    50,
+    39,
+    35,
+    31,
+    30,
+    25,
+    25,
+    24,
+    23,
+    19
+   ],
+   "origem": "questie"
+  },
+  "8831": {
+   "zonas": [
+    "stranglethorn",
+    "arathi",
+    "dustwallow",
+    "hinterlands",
+    "tanaris",
+    "desolace",
+    "azshara",
+    "swamp",
+    "alterac",
+    "burningsteppes",
+    "searing",
+    "badlands",
+    "wpl"
+   ],
+   "pontos": [
+    57,
+    39,
+    31,
+    30,
+    27,
+    25,
+    25,
+    24,
+    23,
+    19,
+    15,
+    14,
+    14
+   ],
+   "origem": "questie"
+  },
+  "8836": {
+   "zonas": [
+    "wpl",
+    "epl",
+    "felwood"
+   ],
+   "pontos": [
+    65,
+    37,
+    27
+   ],
+   "origem": "questie"
+  },
+  "8838": {
+   "zonas": [
+    "stranglethorn",
+    "hinterlands",
+    "tanaris",
+    "azshara",
+    "dustwallow",
+    "burningsteppes",
+    "searing",
+    "wpl",
+    "swamp",
+    "epl"
+   ],
+   "pontos": [
+    30,
+    30,
+    27,
+    25,
+    19,
+    19,
+    15,
+    14,
+    13,
+    8
+   ],
+   "origem": "questie"
+  },
+  "8839": {
+   "zonas": [
+    "stranglethorn",
+    "hinterlands",
+    "tanaris",
+    "azshara",
+    "dustwallow",
+    "burningsteppes",
+    "searing",
+    "wpl",
+    "swamp",
+    "epl"
+   ],
+   "pontos": [
+    30,
+    30,
+    27,
+    25,
+    19,
+    19,
+    15,
+    14,
+    13,
+    8
+   ],
+   "origem": "questie"
+  },
+  "8845": {
+   "zonas": [
+    "hinterlands",
+    "desolace"
+   ],
+   "pontos": [
+    22,
+    13
+   ],
+   "origem": "questie",
+   "raro": true
+  },
+  "8846": {
+   "zonas": [
+    "felwood",
+    "blasted",
+    "desolace",
+    "ashenvale"
+   ],
+   "pontos": [
+    63,
+    27,
+    15,
+    8
+   ],
+   "origem": "questie"
+  },
+  "13464": {
+   "zonas": [
+    "azshara",
+    "epl",
+    "hinterlands",
+    "wpl",
+    "burningsteppes",
+    "tanaris",
+    "winterspring",
+    "blasted"
+   ],
+   "pontos": [
+    25,
+    25,
+    20,
+    20,
+    19,
+    13,
+    12,
+    5
+   ],
+   "origem": "questie"
+  },
+  "13463": {
+   "zonas": [
+    "azshara",
+    "epl",
+    "hinterlands",
+    "wpl",
+    "burningsteppes",
+    "tanaris",
+    "winterspring",
+    "blasted"
+   ],
+   "pontos": [
+    25,
+    25,
+    20,
+    20,
+    19,
+    13,
+    12,
+    5
+   ],
+   "origem": "questie"
+  },
+  "13465": {
+   "zonas": [
+    "epl",
+    "wpl",
+    "burningsteppes",
+    "azshara",
+    "winterspring"
+   ],
+   "pontos": [
+    25,
+    20,
+    19,
+    12,
+    12
+   ],
+   "origem": "questie"
+  },
+  "13466": {
+   "zonas": [
+    "epl",
+    "felwood",
+    "wpl"
+   ],
+   "pontos": [
+    191,
+    71,
+    45
+   ],
+   "origem": "questie"
+  },
+  "13467": {
+   "zonas": [
+    "winterspring"
+   ],
+   "pontos": [
+    182
+   ],
+   "origem": "questie"
+  },
+  "13468": {
+   "zonas": [
+    "burningsteppes",
+    "winterspring",
+    "epl",
+    "silithus"
+   ],
+   "pontos": [
+    19,
+    18,
+    16,
+    7
+   ],
+   "origem": "questie",
+   "raro": true
+  },
+  "2770": {
+   "zonas": [
+    "westfall",
+    "durotar",
+    "silverpine",
+    "redridge",
+    "wetlands",
+    "lochmodan",
+    "elwynn",
+    "duskwood",
+    "darkshore",
+    "dunmorogh",
+    "barrens",
+    "mulgore",
+    "hillsbrad",
+    "tirisfal",
+    "ashenvale",
+    "stonetalon"
+   ],
+   "pontos": [
+    211,
+    208,
+    155,
+    153,
+    151,
+    150,
+    148,
+    138,
+    127,
+    115,
+    111,
+    97,
+    88,
+    76,
+    71,
+    69
+   ],
+   "origem": "questie"
+  },
+  "2835": {
+   "zonas": [
+    "durotar",
+    "westfall",
+    "elwynn",
+    "silverpine",
+    "lochmodan",
+    "wetlands",
+    "duskwood",
+    "dunmorogh",
+    "redridge",
+    "darkshore",
+    "mulgore",
+    "barrens",
+    "hillsbrad",
+    "tirisfal"
+   ],
+   "pontos": [
+    208,
+    202,
+    148,
+    141,
+    139,
+    124,
+    118,
+    115,
+    110,
+    100,
+    97,
+    79,
+    77,
+    76
+   ],
+   "origem": "questie"
+  },
+  "2771": {
+   "zonas": [
+    "arathi",
+    "westfall",
+    "wetlands",
+    "stranglethorn",
+    "duskwood",
+    "silverpine",
+    "redridge",
+    "lochmodan",
+    "hillsbrad",
+    "barrens",
+    "darkshore",
+    "ashenvale"
+   ],
+   "pontos": [
+    321,
+    210,
+    193,
+    190,
+    170,
+    155,
+    153,
+    150,
+    117,
+    93,
+    61,
+    61
+   ],
+   "origem": "questie"
+  },
+  "2836": {
+   "zonas": [
+    "arathi",
+    "westfall",
+    "wetlands",
+    "stranglethorn",
+    "silverpine",
+    "redridge",
+    "lochmodan",
+    "duskwood",
+    "hillsbrad",
+    "barrens",
+    "darkshore"
+   ],
+   "pontos": [
+    304,
+    210,
+    180,
+    178,
+    155,
+    153,
+    150,
+    138,
+    98,
+    89,
+    61
+   ],
+   "origem": "questie"
+  },
+  "2775": {
+   "zonas": [
+    "arathi",
+    "westfall",
+    "wetlands",
+    "stranglethorn",
+    "alterac",
+    "lochmodan",
+    "badlands",
+    "silverpine",
+    "duskwood",
+    "redridge",
+    "hinterlands",
+    "hillsbrad",
+    "swamp",
+    "ashenvale"
+   ],
+   "pontos": [
+    337,
+    210,
+    181,
+    178,
+    167,
+    160,
+    155,
+    155,
+    138,
+    132,
+    117,
+    98,
+    76,
+    75
+   ],
+   "origem": "questie",
+   "raro": true
+  },
+  "2772": {
+   "zonas": [
+    "arathi",
+    "stranglethorn",
+    "alterac",
+    "badlands",
+    "duskwood",
+    "wetlands",
+    "thousandneedles",
+    "hinterlands",
+    "desolace",
+    "swamp",
+    "ashenvale"
+   ],
+   "pontos": [
+    345,
+    235,
+    189,
+    170,
+    170,
+    165,
+    138,
+    127,
+    120,
+    101,
+    83
+   ],
+   "origem": "questie"
+  },
+  "2838": {
+   "zonas": [
+    "arathi",
+    "stranglethorn",
+    "alterac",
+    "duskwood",
+    "wetlands",
+    "badlands",
+    "thousandneedles",
+    "hinterlands",
+    "desolace",
+    "ashenvale",
+    "swamp"
+   ],
+   "pontos": [
+    323,
+    190,
+    180,
+    170,
+    165,
+    156,
+    138,
+    117,
+    105,
+    79,
+    77
+   ],
+   "origem": "questie"
+  },
+  "2776": {
+   "zonas": [
+    "arathi",
+    "burningsteppes",
+    "stranglethorn",
+    "alterac",
+    "duskwood",
+    "wetlands",
+    "badlands",
+    "hinterlands",
+    "blasted",
+    "searing",
+    "epl",
+    "swamp"
+   ],
+   "pontos": [
+    352,
+    246,
+    190,
+    180,
+    170,
+    165,
+    155,
+    117,
+    117,
+    112,
+    90,
+    79
+   ],
+   "origem": "questie",
+   "raro": true
+  },
+  "3858": {
+   "zonas": [
+    "arathi",
+    "burningsteppes",
+    "stranglethorn",
+    "badlands",
+    "hinterlands",
+    "searing",
+    "blasted",
+    "alterac",
+    "swamp",
+    "epl",
+    "tanaris"
+   ],
+   "pontos": [
+    370,
+    265,
+    236,
+    169,
+    147,
+    128,
+    123,
+    119,
+    102,
+    98,
+    81
+   ],
+   "origem": "questie"
+  },
+  "7912": {
+   "zonas": [
+    "arathi",
+    "burningsteppes",
+    "stranglethorn",
+    "badlands",
+    "searing",
+    "hinterlands",
+    "alterac",
+    "blasted",
+    "swamp",
+    "epl",
+    "tanaris"
+   ],
+   "pontos": [
+    370,
+    265,
+    236,
+    169,
+    128,
+    127,
+    119,
+    118,
+    102,
+    98,
+    68
+   ],
+   "origem": "questie"
+  },
+  "7911": {
+   "zonas": [
+    "arathi",
+    "burningsteppes",
+    "badlands",
+    "hinterlands",
+    "blasted",
+    "alterac",
+    "epl",
+    "searing",
+    "wpl",
+    "tanaris"
+   ],
+   "pontos": [
+    370,
+    263,
+    169,
+    147,
+    123,
+    119,
+    99,
+    89,
+    80,
+    69
+   ],
+   "origem": "questie",
+   "raro": true
+  },
+  "10620": {
+   "zonas": [
+    "burningsteppes",
+    "epl",
+    "blasted",
+    "hinterlands",
+    "silithus",
+    "ungoro",
+    "winterspring",
+    "searing"
+   ],
+   "pontos": [
+    480,
+    182,
+    119,
+    114,
+    82,
+    81,
+    76,
+    73
+   ],
+   "origem": "questie"
+  },
+  "12365": {
+   "zonas": [
+    "burningsteppes",
+    "epl",
+    "blasted",
+    "hinterlands",
+    "silithus",
+    "ungoro",
+    "winterspring",
+    "searing"
+   ],
+   "pontos": [
+    480,
+    182,
+    119,
+    114,
+    82,
+    81,
+    76,
+    73
+   ],
+   "origem": "questie"
+  },
+  "11370": {
+   "zonas": [
+    "burningsteppes",
+    "searing"
+   ],
+   "pontos": [
+    245,
+    113
+   ],
+   "origem": "questie",
+   "raro": true
+  },
+  "2934": {
+   "zonas": [
+    "durotar",
+    "mulgore",
+    "tirisfal",
+    "elwynn",
+    "dunmorogh",
+    "teldrassil"
+   ],
+   "origem": "classic"
+  },
+  "2318": {
+   "zonas": [
+    "durotar",
+    "mulgore",
+    "tirisfal",
+    "elwynn",
+    "dunmorogh",
+    "teldrassil",
+    "barrens",
+    "silverpine",
+    "westfall",
+    "lochmodan",
+    "darkshore",
+    "stonetalon",
+    "redridge"
+   ],
+   "origem": "classic"
+  },
+  "783": {
+   "zonas": [
+    "durotar",
+    "mulgore",
+    "tirisfal",
+    "elwynn",
+    "dunmorogh",
+    "teldrassil",
+    "barrens",
+    "silverpine",
+    "westfall",
+    "lochmodan",
+    "darkshore",
+    "stonetalon",
+    "redridge"
+   ],
+   "origem": "classic",
+   "raro": true
+  },
+  "2319": {
+   "zonas": [
+    "barrens",
+    "silverpine",
+    "westfall",
+    "lochmodan",
+    "darkshore",
+    "stonetalon",
+    "redridge",
+    "ashenvale",
+    "duskwood",
+    "hillsbrad",
+    "wetlands",
+    "thousandneedles",
+    "alterac",
+    "arathi",
+    "stranglethorn",
+    "desolace"
+   ],
+   "origem": "classic"
+  },
+  "4232": {
+   "zonas": [
+    "barrens",
+    "silverpine",
+    "westfall",
+    "lochmodan",
+    "darkshore",
+    "stonetalon",
+    "redridge",
+    "ashenvale",
+    "duskwood",
+    "hillsbrad",
+    "wetlands",
+    "thousandneedles",
+    "alterac",
+    "arathi",
+    "stranglethorn",
+    "desolace"
+   ],
+   "origem": "classic",
+   "raro": true
+  },
+  "4234": {
+   "zonas": [
+    "thousandneedles",
+    "alterac",
+    "arathi",
+    "stranglethorn",
+    "desolace",
+    "dustwallow",
+    "badlands",
+    "swamp",
+    "tanaris",
+    "feralas",
+    "hinterlands"
+   ],
+   "origem": "classic"
+  },
+  "4235": {
+   "zonas": [
+    "thousandneedles",
+    "alterac",
+    "arathi",
+    "stranglethorn",
+    "desolace",
+    "dustwallow",
+    "badlands",
+    "swamp",
+    "tanaris",
+    "feralas",
+    "hinterlands"
+   ],
+   "origem": "classic",
+   "raro": true
+  },
+  "4304": {
+   "zonas": [
+    "stranglethorn",
+    "dustwallow",
+    "badlands",
+    "swamp",
+    "tanaris",
+    "feralas",
+    "hinterlands",
+    "searing",
+    "azshara",
+    "blasted",
+    "ungoro",
+    "felwood",
+    "burningsteppes",
+    "wpl"
+   ],
+   "origem": "classic"
+  },
+  "8169": {
+   "zonas": [
+    "stranglethorn",
+    "dustwallow",
+    "badlands",
+    "swamp",
+    "tanaris",
+    "feralas",
+    "hinterlands",
+    "searing",
+    "azshara",
+    "blasted",
+    "ungoro",
+    "felwood",
+    "burningsteppes",
+    "wpl"
+   ],
+   "origem": "classic",
+   "raro": true
+  },
+  "8170": {
+   "zonas": [
+    "azshara",
+    "blasted",
+    "ungoro",
+    "felwood",
+    "burningsteppes",
+    "wpl",
+    "epl",
+    "winterspring",
+    "silithus"
+   ],
+   "origem": "classic"
+  },
+  "8171": {
+   "zonas": [
+    "azshara",
+    "blasted",
+    "ungoro",
+    "felwood",
+    "burningsteppes",
+    "wpl",
+    "epl",
+    "winterspring",
+    "silithus"
+   ],
+   "origem": "classic",
+   "raro": true
+  },
+  "5082": {
+   "zonas": [
+    "mulgore",
+    "barrens"
+   ],
+   "origem": "classic",
+   "raro": true
+  },
+  "6470": {
+   "zonas": [
+    "barrens"
+   ],
+   "origem": "classic",
+   "raro": true
+  },
+  "6471": {
+   "zonas": [
+    "barrens"
+   ],
+   "origem": "classic",
+   "raro": true
+  },
+  "7428": {
+   "zonas": [
+    "swamp",
+    "stranglethorn"
+   ],
+   "origem": "classic",
+   "raro": true
+  },
+  "8167": {
+   "zonas": [
+    "hinterlands",
+    "tanaris",
+    "dustwallow"
+   ],
+   "origem": "classic",
+   "raro": true
+  },
+  "8368": {
+   "zonas": [
+    "felwood",
+    "badlands"
+   ],
+   "origem": "classic",
+   "raro": true
+  },
+  "8154": {
+   "zonas": [
+    "tanaris",
+    "blasted"
+   ],
+   "origem": "classic",
+   "raro": true
+  },
+  "15408": {
+   "zonas": [
+    "silithus",
+    "burningsteppes"
+   ],
+   "origem": "classic",
+   "raro": true
+  },
+  "8165": {
+   "zonas": [
+    "badlands",
+    "dustwallow",
+    "swamp"
+   ],
+   "origem": "classic",
+   "raro": true
+  },
+  "15415": {
+   "zonas": [
+    "azshara",
+    "winterspring"
+   ],
+   "origem": "classic",
+   "raro": true
+  },
+  "15412": {
+   "zonas": [
+    "swamp",
+    "feralas"
+   ],
+   "origem": "classic",
+   "raro": true
+  },
+  "15416": {
+   "zonas": [
+    "burningsteppes"
+   ],
+   "origem": "classic",
+   "raro": true
+  },
+  "15423": {
+   "zonas": [
+    "winterspring"
+   ],
+   "origem": "classic",
+   "raro": true
+  },
+  "15417": {
+   "zonas": [
+    "ungoro"
+   ],
+   "origem": "classic",
+   "raro": true
+  },
+  "15422": {
+   "zonas": [
+    "winterspring"
+   ],
+   "origem": "classic",
+   "raro": true
+  },
+  "15419": {
+   "zonas": [
+    "felwood",
+    "wpl",
+    "winterspring"
+   ],
+   "origem": "classic",
+   "raro": true
+  },
+  "248821": {
+   "zonas": [
+    "hyjal"
+   ],
+   "pontos": [
+    87
+   ],
+   "origem": "forever"
+  },
+  "248822": {
+   "zonas": [
+    "azshara",
+    "ungoro",
+    "epl",
+    "hyjal",
+    "winterspring",
+    "burningsteppes",
+    "felwood",
+    "wpl",
+    "silithus"
+   ],
+   "pontos": [
+    189,
+    158,
+    118,
+    115,
+    101,
+    85,
+    55,
+    52,
+    32
+   ],
+   "origem": "forever",
+   "raro": true
+  },
+  "248823": {
+   "zonas": [
+    "hyjal"
+   ],
+   "pontos": [
+    38
+   ],
+   "origem": "forever"
+  },
+  "249274": {
+   "zonas": [
+    "epl",
+    "azshara",
+    "ungoro",
+    "winterspring",
+    "felwood",
+    "hyjal",
+    "hinterlands",
+    "swamp",
+    "burningsteppes",
+    "feralas",
+    "wpl"
+   ],
+   "pontos": [
+    495,
+    471,
+    435,
+    377,
+    353,
+    339,
+    246,
+    226,
+    187,
+    155,
+    146
+   ],
+   "origem": "forever"
+  },
+  "249399": {
+   "zonas": [
+    "barrens",
+    "ashenvale",
+    "stonetalon",
+    "hillsbrad",
+    "wetlands",
+    "stranglethorn",
+    "duskwood",
+    "westfall",
+    "silverpine",
+    "arathi",
+    "desolace",
+    "darkshore",
+    "thousandneedles"
+   ],
+   "pontos": [
+    1330,
+    607,
+    542,
+    473,
+    401,
+    395,
+    352,
+    339,
+    317,
+    293,
+    259,
+    255,
+    227
+   ],
+   "origem": "forever"
+  },
+  "249424": {
+   "zonas": [
+    "stranglethorn",
+    "arathi",
+    "alterac",
+    "swamp",
+    "tanaris",
+    "feralas",
+    "hinterlands",
+    "riverglades",
+    "dustwallow",
+    "badlands",
+    "azshara"
+   ],
+   "pontos": [
+    808,
+    451,
+    358,
+    316,
+    239,
+    237,
+    234,
+    222,
+    205,
+    183,
+    154
+   ],
+   "origem": "forever"
+  },
+  "248815": {
+   "zonas": [
+    "hyjal"
+   ],
+   "pontos": [
+    135
+   ],
+   "origem": "forever"
+  },
+  "249391": {
+   "zonas": [
+    "arathi",
+    "wetlands",
+    "stranglethorn",
+    "westfall",
+    "duskwood",
+    "lochmodan",
+    "silverpine",
+    "alterac",
+    "badlands",
+    "redridge",
+    "hillsbrad",
+    "hinterlands",
+    "thousandneedles"
+   ],
+   "pontos": [
+    952,
+    614,
+    534,
+    511,
+    472,
+    376,
+    354,
+    335,
+    311,
+    309,
+    285,
+    234,
+    214
+   ],
+   "origem": "forever"
+  },
+  "249425": {
+   "zonas": [
+    "arathi",
+    "burningsteppes",
+    "stranglethorn",
+    "badlands",
+    "alterac",
+    "hinterlands",
+    "blasted",
+    "searing",
+    "epl",
+    "swamp",
+    "wetlands"
+   ],
+   "pontos": [
+    666,
+    492,
+    357,
+    310,
+    262,
+    234,
+    227,
+    225,
+    180,
+    157,
+    125
+   ],
+   "origem": "forever"
+  },
+  "249426": {
+   "zonas": [
+    "burningsteppes",
+    "arathi",
+    "epl",
+    "searing",
+    "hinterlands",
+    "blasted",
+    "badlands",
+    "hyjal",
+    "silithus",
+    "ungoro",
+    "wpl"
+   ],
+   "pontos": [
+    969,
+    331,
+    273,
+    260,
+    231,
+    229,
+    155,
+    135,
+    134,
+    122,
+    105
+   ],
+   "origem": "forever"
+  }
+ },
+ "rendimento": {
+  "393": {
+   "elwynn": {
+    "itens": {
+     "2934": 0.5791,
+     "2318": 0.41,
+     "15412": 0.0038,
+     "8170": 0.0027,
+     "8165": 0.0022,
+     "8171": 0.0022
+    },
+    "bichos": 278,
+    "medido": 88,
+    "dist": 26
+   },
+   "azshara": {
+    "itens": {
+     "4304": 0.5472,
+     "8170": 0.4017,
+     "8169": 0.0301,
+     "15415": 0.0226,
+     "8171": 0.0222,
+     "8165": 0.0164,
+     "15423": 0.0134
+    },
+    "bichos": 324,
+    "dist": 43
+   },
+   "duskwood": {
+    "itens": {
+     "2319": 0.509,
+     "2318": 0.4025,
+     "4234": 0.1168,
+     "4232": 0.0589,
+     "783": 0.0239,
+     "249428": 0.0225,
+     "4235": 0.0188
+    },
+    "bichos": 302,
+    "medido": 149,
+    "dist": 25
+   },
+   "redridge": {
+    "itens": {
+     "2318": 0.837,
+     "7286": 0.3692,
+     "2319": 0.1475,
+     "783": 0.0275,
+     "4232": 0.0184
+    },
+    "bichos": 61,
+    "medido": 34,
+    "dist": 26
+   },
+   "stranglethorn": {
+    "itens": {
+     "4234": 0.517,
+     "4304": 0.1859,
+     "2319": 0.1834,
+     "17057": 0.0279,
+     "249428": 0.0279,
+     "7428": 0.0225,
+     "4235": 0.0222,
+     "4232": 0.0137,
+     "8170": 0.0117,
+     "8169": 0.0046
+    },
+    "bichos": 646,
+    "medido": 459,
+    "dist": 37
+   },
+   "swamp": {
+    "itens": {
+     "4234": 0.5432,
+     "4304": 0.3392,
+     "2319": 0.0632,
+     "249428": 0.0323,
+     "15412": 0.0299,
+     "4235": 0.0294,
+     "8169": 0.0258,
+     "8165": 0.0153,
+     "7392": 0.0132,
+     "7428": 0.0086,
+     "4232": 0.0073
+    },
+    "bichos": 198,
+    "medido": 25,
+    "dist": 40
+   },
+   "westfall": {
+    "itens": {
+     "2318": 0.5735,
+     "2934": 0.5011,
+     "783": 0.0191
+    },
+    "bichos": 65,
+    "dist": 45
+   },
+   "wetlands": {
+    "itens": {
+     "2319": 0.5841,
+     "2318": 0.2697,
+     "4234": 0.115,
+     "8170": 0.0529,
+     "15414": 0.0269,
+     "4232": 0.0268,
+     "249427": 0.0219,
+     "783": 0.0128,
+     "7287": 0.0115,
+     "8165": 0.0064,
+     "4304": 0.0049,
+     "8171": 0.0039,
+     "4235": 0.002
+    },
+    "bichos": 728,
+    "forever": 280,
+    "medido": 80,
+    "dist": 24
+   },
+   "dunmorogh": {
+    "itens": {
+     "2934": 0.5611,
+     "2318": 0.4423
+    },
+    "bichos": 431,
+    "forever": 149,
+    "dist": 23
+   },
+   "lochmodan": {
+    "itens": {
+     "2318": 0.9915,
+     "2934": 0.1409,
+     "17057": 0.1281,
+     "2319": 0.0456,
+     "783": 0.0294,
+     "4232": 0.004
+    },
+    "bichos": 203,
+    "forever": 57,
+    "medido": 27,
+    "dist": 28
+   },
+   "tirisfal": {
+    "itens": {
+     "2934": 0.6254,
+     "2318": 0.3722
+    },
+    "bichos": 409,
+    "forever": 1,
+    "medido": 236,
+    "dist": 33
+   },
+   "silverpine": {
+    "itens": {
+     "2318": 0.5269,
+     "2319": 0.3844,
+     "2934": 0.2363,
+     "17057": 0.0607,
+     "783": 0.0259,
+     "249427": 0.0053
+    },
+    "bichos": 527,
+    "forever": 147,
+    "medido": 198,
+    "dist": 22
+   },
+   "wpl": {
+    "itens": {
+     "8170": 0.5604,
+     "4304": 0.2617,
+     "15419": 0.101,
+     "8171": 0.0402,
+     "8169": 0.0202,
+     "8368": 0.0165
+    },
+    "bichos": 165,
+    "dist": 40
+   },
+   "teldrassil": {
+    "itens": {
+     "2934": 0.5832,
+     "2318": 0.4147,
+     "783": 0.0021
+    },
+    "bichos": 96,
+    "dist": 36
+   },
+   "darkshore": {
+    "itens": {
+     "2318": 0.7736,
+     "2934": 0.2901,
+     "17057": 0.0968,
+     "249427": 0.0694,
+     "783": 0.039,
+     "2319": 0.0335,
+     "4232": 0.0033
+    },
+    "bichos": 475,
+    "dist": 36
+   },
+   "hillsbrad": {
+    "itens": {
+     "2318": 0.5613,
+     "2319": 0.4626,
+     "4234": 0.0678,
+     "4232": 0.0579,
+     "783": 0.0344,
+     "249427": 0.0063,
+     "4235": 0.0051
+    },
+    "bichos": 284,
+    "medido": 263,
+    "dist": 35
+   },
+   "alterac": {
+    "itens": {
+     "4234": 0.3796,
+     "2319": 0.3413,
+     "17057": 0.0986,
+     "4232": 0.0832,
+     "2318": 0.0682,
+     "4235": 0.0264,
+     "249428": 0.0251,
+     "4304": 0.0127,
+     "783": 0.0059
+    },
+    "bichos": 142,
+    "medido": 121,
+    "dist": 36
+   },
+   "arathi": {
+    "itens": {
+     "2319": 0.4623,
+     "4234": 0.4537,
+     "4232": 0.0457,
+     "249428": 0.0186,
+     "4235": 0.0167,
+     "4304": 0.0124
+    },
+    "bichos": 247,
+    "medido": 204,
+    "dist": 35
+   },
+   "hinterlands": {
+    "itens": {
+     "4304": 0.5423,
+     "8170": 0.1929,
+     "15412": 0.1646,
+     "4234": 0.1179,
+     "249428": 0.0409,
+     "8169": 0.0389,
+     "8165": 0.0185,
+     "8368": 0.0133,
+     "4235": 0.0107,
+     "8167": 0.0068,
+     "2318": 0.0036,
+     "8171": 0.0026
+    },
+    "bichos": 220,
+    "medido": 81,
+    "dist": 32
+   },
+   "badlands": {
+    "itens": {
+     "4234": 0.6645,
+     "4304": 0.2619,
+     "2319": 0.0433,
+     "4235": 0.0249,
+     "8169": 0.0119,
+     "8165": 0.0064,
+     "249428": 0.005,
+     "4232": 0.0045
+    },
+    "bichos": 272,
+    "medido": 46,
+    "dist": 30
+   },
+   "mulgore": {
+    "itens": {
+     "2934": 0.6377,
+     "2318": 0.382,
+     "783": 0.0048
+    },
+    "bichos": 614,
+    "dist": 35
+   },
+   "durotar": {
+    "itens": {
+     "2934": 0.6091,
+     "2318": 0.3907
+    },
+    "bichos": 404,
+    "forever": 36,
+    "medido": 112,
+    "dist": 31
+   },
+   "barrens": {
+    "itens": {
+     "2318": 0.7872,
+     "2319": 0.1758,
+     "2934": 0.1746,
+     "783": 0.045,
+     "249427": 0.0341,
+     "4232": 0.0176,
+     "17057": 0.0044,
+     "6470": 0.0027
+    },
+    "bichos": 1124,
+    "medido": 879,
+    "dist": 31
+   },
+   "ashenvale": {
+    "itens": {
+     "2318": 0.6076,
+     "2319": 0.4273,
+     "8170": 0.0576,
+     "4234": 0.0328,
+     "4232": 0.0328,
+     "15412": 0.0213,
+     "783": 0.0184,
+     "4304": 0.0043,
+     "8165": 0.0032,
+     "4235": 0.0027
+    },
+    "bichos": 340,
+    "medido": 91,
+    "dist": 38
+   },
+   "stonetalon": {
+    "itens": {
+     "2318": 0.7203,
+     "2319": 0.4173,
+     "4232": 0.0441,
+     "783": 0.0371,
+     "4234": 0.0233,
+     "249427": 0.0066,
+     "4235": 0.0024
+    },
+    "bichos": 141,
+    "medido": 15,
+    "dist": 42
+   },
+   "thousandneedles": {
+    "itens": {
+     "2319": 0.6105,
+     "4234": 0.2762,
+     "2318": 0.0531,
+     "4232": 0.0503,
+     "4235": 0.0229,
+     "783": 0.0031,
+     "4304": 0.0023
+    },
+    "bichos": 342,
+    "forever": 1,
+    "medido": 35,
+    "dist": 35
+   },
+   "dustwallow": {
+    "itens": {
+     "4234": 0.6296,
+     "4304": 0.3183,
+     "2319": 0.0462,
+     "4235": 0.0303,
+     "8170": 0.0288,
+     "8165": 0.0172,
+     "8169": 0.0143,
+     "4232": 0.0053
+    },
+    "bichos": 550,
+    "medido": 14,
+    "dist": 32
+   },
+   "desolace": {
+    "itens": {
+     "4234": 0.5656,
+     "2319": 0.2714,
+     "4304": 0.1205,
+     "4235": 0.0307,
+     "4232": 0.0244,
+     "8169": 0.0095
+    },
+    "bichos": 464,
+    "dist": 34
+   },
+   "feralas": {
+    "itens": {
+     "4304": 0.475,
+     "4234": 0.2594,
+     "8170": 0.1511,
+     "15412": 0.085,
+     "8169": 0.0318,
+     "4235": 0.0202,
+     "8171": 0.0159,
+     "8165": 0.0126,
+     "8368": 0.0059,
+     "249428": 0.0043,
+     "2318": 0.0025
+    },
+    "bichos": 647,
+    "medido": 51,
+    "dist": 28
+   },
+   "tanaris": {
+    "itens": {
+     "4304": 0.5509,
+     "4234": 0.2186,
+     "8154": 0.1266,
+     "8167": 0.0983,
+     "8170": 0.0731,
+     "8169": 0.0362,
+     "4235": 0.0172
+    },
+    "bichos": 883,
+    "dist": 49
+   },
+   "searing": {
+    "itens": {
+     "4304": 0.773,
+     "249428": 0.5778,
+     "8170": 0.1979,
+     "8169": 0.0606
+    },
+    "bichos": 15,
+    "dist": 40
+   },
+   "blasted": {
+    "itens": {
+     "8170": 0.4577,
+     "4304": 0.4128,
+     "8154": 0.1274,
+     "8171": 0.0331,
+     "15408": 0.0241,
+     "8368": 0.0181,
+     "8169": 0.0176,
+     "249429": 0.0107,
+     "249428": 0.0063
+    },
+    "bichos": 160,
+    "dist": 25
+   },
+   "ungoro": {
+    "itens": {
+     "4304": 0.5317,
+     "8170": 0.3873,
+     "249428": 0.0408,
+     "8169": 0.0288,
+     "8171": 0.0286,
+     "15417": 0.0162
+    },
+    "bichos": 432,
+    "medido": 114,
+    "dist": 37
+   },
+   "burningsteppes": {
+    "itens": {
+     "8170": 0.5731,
+     "4304": 0.28,
+     "15416": 0.0898,
+     "15408": 0.0665,
+     "8165": 0.0575,
+     "8171": 0.0393,
+     "8154": 0.0384,
+     "8169": 0.0221,
+     "8368": 0.0049,
+     "15412": 0.0021
+    },
+    "bichos": 169,
+    "dist": 30
+   },
+   "felwood": {
+    "itens": {
+     "8170": 0.5022,
+     "11512": 0.4902,
+     "4304": 0.4123,
+     "8171": 0.0429,
+     "8169": 0.0282,
+     "15419": 0.0138
+    },
+    "bichos": 256,
+    "dist": 35
+   },
+   "winterspring": {
+    "itens": {
+     "8170": 0.548,
+     "4304": 0.2258,
+     "15422": 0.0652,
+     "15423": 0.055,
+     "8171": 0.0472,
+     "15419": 0.038,
+     "15415": 0.0193,
+     "8169": 0.0127,
+     "8165": 0.0117
+    },
+    "bichos": 571,
+    "dist": 33
+   },
+   "epl": {
+    "itens": {
+     "8170": 0.6133,
+     "4304": 0.3224,
+     "8171": 0.0452,
+     "249428": 0.0427,
+     "8169": 0.019
+    },
+    "bichos": 364,
+    "dist": 37
+   },
+   "silithus": {
+    "itens": {
+     "8170": 0.5632,
+     "15408": 0.3938,
+     "4304": 0.0663,
+     "8171": 0.0654,
+     "8169": 0.033,
+     "20499": 0.0057,
+     "20498": 0.0027
+    },
+    "bichos": 416,
+    "dist": 32
+   },
+   "hyjal": {
+    "itens": {
+     "248825": 0.6071,
+     "8170": 0.3501,
+     "8171": 0.0428
+    },
+    "bichos": 68,
+    "forever": 68,
+    "dist": 22
+   },
+   "zephras": {
+    "itens": {
+     "2934": 0.6804,
+     "2318": 0.3196
+    },
+    "bichos": 1038,
+    "forever": 1038,
+    "medido": 407,
+    "dist": 23
+   },
+   "riverglades": {
+    "itens": {
+     "4234": 0.6275,
+     "4304": 0.3414,
+     "249428": 0.0224,
+     "4235": 0.0211,
+     "8169": 0.004,
+     "8165": 0.0021
+    },
+    "bichos": 2059,
+    "forever": 2059,
+    "medido": 964,
+    "dist": 15
+   }
+  },
+  "356": {
+   "dunmorogh": {
+    "itens": {
+     "6291": 0.588,
+     "6289": 0.4,
+     "118": 0.004,
+     "2455": 0.004,
+     "6643": 0.002
+    },
+    "pesca": 1
+   },
+   "swamp": {
+    "itens": {
+     "8365": 0.584,
+     "6308": 0.4,
+     "3827": 0.007,
+     "1710": 0.003,
+     "8366": 0.003,
+     "6310": 0.002
+    },
+    "pesca": 130
+   },
+   "wetlands": {
+    "itens": {
+     "6308": 0.6335,
+     "6289": 0.35,
+     "929": 0.005,
+     "3827": 0.005,
+     "6647": 0.003,
+     "6310": 0.002
+    },
+    "pesca": 55
+   },
+   "elwynn": {
+    "itens": {
+     "6291": 0.588,
+     "6289": 0.4,
+     "118": 0.004,
+     "2455": 0.004,
+     "6643": 0.002
+    },
+    "pesca": 1
+   },
+   "durotar": {
+    "itens": {
+     "6303": 0.98,
+     "6356": 0.02
+    },
+    "pesca": 1
+   },
+   "dustwallow": {
+    "itens": {
+     "8365": 0.584,
+     "6308": 0.4,
+     "3827": 0.007,
+     "1710": 0.003,
+     "8366": 0.003,
+     "6310": 0.002
+    },
+    "pesca": 130
+   },
+   "azshara": {
+    "itens": {
+     "13758": 0.354,
+     "13759": 0.18,
+     "13760": 0.18,
+     "6358": 0.1,
+     "8365": 0.1,
+     "13755": 0.1,
+     "13757": 0.07,
+     "3928": 0.003,
+     "6149": 0.003,
+     "13881": 0.003,
+     "13885": 0.003,
+     "13886": 0.002
+    },
+    "pesca": 205
+   },
+   "barrens": {
+    "itens": {
+     "6361": 0.5,
+     "6303": 0.335,
+     "6358": 0.15,
+     "6307": 0.005,
+     "6351": 0.005,
+     "6353": 0.005
+    },
+    "pesca": 1
+   },
+   "wpl": {
+    "itens": {
+     "13758": 0.354,
+     "13759": 0.18,
+     "13760": 0.18,
+     "6358": 0.1,
+     "8365": 0.1,
+     "13757": 0.07,
+     "3928": 0.003,
+     "6149": 0.003,
+     "13881": 0.003,
+     "13885": 0.003,
+     "13886": 0.002
+    },
+    "pesca": 205
+   },
+   "stranglethorn": {
+    "itens": {
+     "8365": 0.584,
+     "6308": 0.4,
+     "3827": 0.007,
+     "1710": 0.003,
+     "8366": 0.003,
+     "6310": 0.002
+    },
+    "pesca": 130
+   },
+   "lochmodan": {
+    "itens": {
+     "6317": 0.25
+    },
+    "pesca": 1
+   },
+   "westfall": {
+    "itens": {
+     "6289": 0.4995,
+     "6308": 0.3,
+     "6291": 0.18,
+     "858": 0.005,
+     "3385": 0.005,
+     "6309": 0.004,
+     "6645": 0.003,
+     "6310": 0.002
+    },
+    "pesca": 1
+   },
+   "redridge": {
+    "itens": {
+     "6308": 0.6335,
+     "6289": 0.35,
+     "929": 0.005,
+     "3827": 0.005,
+     "6647": 0.003,
+     "6310": 0.002
+    },
+    "pesca": 55
+   },
+   "arathi": {
+    "itens": {
+     "8365": 0.584,
+     "6308": 0.4,
+     "3827": 0.007,
+     "1710": 0.003,
+     "8366": 0.003,
+     "6310": 0.002
+    },
+    "pesca": 130
+   },
+   "hinterlands": {
+    "itens": {
+     "13758": 0.354,
+     "13759": 0.18,
+     "13760": 0.18,
+     "6358": 0.1,
+     "8365": 0.1,
+     "13757": 0.07,
+     "3928": 0.003,
+     "6149": 0.003,
+     "13881": 0.003,
+     "13885": 0.003,
+     "13886": 0.002
+    },
+    "pesca": 205
+   },
+   "tirisfal": {
+    "itens": {
+     "6289": 0.3,
+     "6299": 0.15,
+     "6297": 0.07,
+     "6301": 0.018,
+     "118": 0.004,
+     "2455": 0.004
+    },
+    "pesca": 1
+   },
+   "silverpine": {
+    "itens": {
+     "6289": 0.3,
+     "6299": 0.15,
+     "6297": 0.07,
+     "6301": 0.018,
+     "118": 0.004,
+     "2455": 0.004
+    },
+    "pesca": 1
+   },
+   "epl": {
+    "itens": {
+     "13889": 0.305,
+     "13759": 0.17,
+     "13760": 0.17,
+     "13890": 0.17,
+     "13757": 0.12,
+     "13758": 0.05,
+     "13446": 0.004,
+     "13891": 0.004,
+     "13443": 0.003,
+     "13901": 0.002
+    },
+    "pesca": 330
+   },
+   "teldrassil": {
+    "itens": {
+     "6291": 0.588,
+     "6289": 0.4,
+     "118": 0.004,
+     "2455": 0.004,
+     "6643": 0.002
+    },
+    "pesca": 1
+   },
+   "darkshore": {
+    "itens": {
+     "6361": 0.4,
+     "12238": 0.3,
+     "6303": 0.185,
+     "6358": 0.1,
+     "6307": 0.005,
+     "6351": 0.005,
+     "6353": 0.005
+    },
+    "pesca": 1
+   },
+   "mulgore": {
+    "itens": {
+     "6291": 0.588,
+     "6289": 0.4,
+     "118": 0.004,
+     "2455": 0.004,
+     "6643": 0.002
+    },
+    "pesca": 1
+   },
+   "hillsbrad": {
+    "itens": {
+     "6308": 0.6335,
+     "6289": 0.35,
+     "929": 0.005,
+     "3827": 0.005,
+     "6647": 0.003,
+     "6310": 0.002
+    },
+    "pesca": 55
+   },
+   "ashenvale": {
+    "itens": {
+     "6308": 0.6335,
+     "6289": 0.35,
+     "929": 0.005,
+     "3827": 0.005,
+     "6647": 0.003,
+     "6310": 0.002
+    },
+    "pesca": 55
+   },
+   "feralas": {
+    "itens": {
+     "8365": 0.5839,
+     "6308": 0.4,
+     "1710": 0.005,
+     "3827": 0.005,
+     "8366": 0.002
+    },
+    "pesca": 205
+   },
+   "felwood": {
+    "itens": {
+     "13758": 0.354,
+     "13759": 0.18,
+     "13760": 0.18,
+     "6358": 0.1,
+     "8365": 0.1,
+     "13757": 0.07,
+     "3928": 0.003,
+     "6149": 0.003,
+     "13881": 0.003,
+     "13885": 0.003,
+     "13886": 0.002
+    },
+    "pesca": 205
+   },
+   "desolace": {
+    "itens": {
+     "8365": 0.584,
+     "6308": 0.4,
+     "3827": 0.007,
+     "1710": 0.003,
+     "8366": 0.003,
+     "6310": 0.002
+    },
+    "pesca": 130
+   },
+   "stonetalon": {
+    "itens": {
+     "6308": 0.6335,
+     "6289": 0.35,
+     "929": 0.005,
+     "3827": 0.005,
+     "6647": 0.003,
+     "6310": 0.002
+    },
+    "pesca": 55
+   },
+   "tanaris": {
+    "itens": {
+     "4603": 0.253,
+     "13422": 0.15,
+     "13754": 0.15,
+     "6359": 0.1,
+     "6362": 0.1,
+     "13755": 0.1,
+     "7973": 0.08,
+     "13874": 0.005,
+     "13875": 0.005,
+     "13876": 0.004,
+     "13877": 0.002
+    },
+    "pesca": 205
+   },
+   "winterspring": {
+    "itens": {
+     "13889": 0.305,
+     "13759": 0.17,
+     "13760": 0.17,
+     "13890": 0.17,
+     "13757": 0.12,
+     "13758": 0.05,
+     "13446": 0.004,
+     "13891": 0.004,
+     "13443": 0.003,
+     "13901": 0.002
+    },
+    "pesca": 330
+   },
+   "duskwood": {
+    "itens": {
+     "6308": 0.6335,
+     "6289": 0.35,
+     "929": 0.005,
+     "3827": 0.005,
+     "6647": 0.003,
+     "6310": 0.002
+    },
+    "pesca": 55
+   },
+   "alterac": {
+    "itens": {
+     "8365": 0.584,
+     "6308": 0.4,
+     "3827": 0.007,
+     "1710": 0.003,
+     "8366": 0.003,
+     "6310": 0.002
+    },
+    "pesca": 130
+   },
+   "burningsteppes": {
+    "itens": {
+     "13889": 0.305,
+     "13759": 0.17,
+     "13760": 0.17,
+     "13890": 0.17,
+     "13757": 0.12,
+     "13758": 0.05,
+     "13446": 0.004,
+     "13891": 0.004,
+     "13443": 0.003,
+     "13901": 0.002
+    },
+    "pesca": 330
+   },
+   "thousandneedles": {
+    "itens": {
+     "8365": 0.584,
+     "6308": 0.4,
+     "3827": 0.007,
+     "1710": 0.003,
+     "8366": 0.003,
+     "6310": 0.002
+    },
+    "pesca": 130
+   },
+   "ungoro": {
+    "itens": {
+     "13758": 0.354,
+     "13759": 0.18,
+     "13760": 0.18,
+     "6358": 0.1,
+     "8365": 0.1,
+     "13757": 0.07,
+     "3928": 0.003,
+     "6149": 0.003,
+     "13881": 0.003,
+     "13885": 0.003,
+     "13886": 0.002
+    },
+    "pesca": 205
+   },
+   "silithus": {
+    "itens": {
+     "13889": 0.305,
+     "13759": 0.17,
+     "13760": 0.17,
+     "13890": 0.17,
+     "13757": 0.12,
+     "13758": 0.05,
+     "13446": 0.004,
+     "13891": 0.004,
+     "13443": 0.003,
+     "13901": 0.002
+    },
+    "pesca": 330
+   }
+  },
+  "_estacao": "inverno",
+  "_conferencia": {
+   "criaturas": 105,
+   "minimo": 30,
+   "classic": 1.14,
+   "forever": 1.13
+  }
+ },
+ "_rendimento": "rendimento[habilidade][mapa].itens = unidades de cada item por criatura esfolada (393) ou por peixe fisgado (356), pela base do CMaNGOS (github.com/cmangos/classic-db, GPL-3.0), que é do WoW Classic 1.12 e não foi conferida no Forever; bichos = criaturas esfoláveis do mapa na QuestieDB; pesca = nível de pesca da área; dist = distância típica, em metros, entre uma criatura esfolável e a vizinha mais próxima; forever = quantas dessas criaturas só têm dado observado no Forever (Drop Tables, github.com/valcheffnet/DropTables, CC BY-SA 4.0), que também acrescenta os couros novos às criaturas do Classic; medido = quantas têm o rendimento medido no Forever (30 ou mais corpos esfolados no Drop Tables), no lugar do Classic; _conferencia = couros por corpo nas duas bases, nas criaturas que têm as duas. A pesca segue só do Classic; peixes que só existem no Forever não aparecem. Gerado por ferramentas/cmangos_coleta.py; a tabela de pesca muda com a estação (_estacao)."
+}

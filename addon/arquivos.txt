@@ -1,0 +1,7 @@
+Dados.lua GoblinomicsDados 21d556533f2b7005
+Goblinomics.lua SLASH_GOBLINOMICS1 8d60e9e8436b8451
+Janela.lua GoblinomicsJanela 3b20629eb0168e55
+Goblinomics.toc Interface 814efaf04a9029f5
+Icone.tga - 08997d3889a0871c
+RelevoDados.lua GoblinomicsRelevo 7a8183a0b97911d3
+Relevo.lua GoblinomicsRelevoCodigo c3d173f56cbc4897
