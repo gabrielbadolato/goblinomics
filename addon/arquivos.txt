@@ -1,0 +1,5 @@
+Dados.lua GoblinomicsDados 375657844739139a
+Goblinomics.lua SLASH_GOBLINOMICS1 f06f5aef6f98065d
+Janela.lua GoblinomicsJanela 56f110c2f8699e35
+Goblinomics.toc Interface 857c26ac736f3c68
+Icone.tga - 08997d3889a0871c

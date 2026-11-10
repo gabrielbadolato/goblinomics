@@ -1,0 +1,3704 @@
+-- Janela do Goblinomics (GoblinomicsJanela): Resumo, Leilão, Ofertas, Profissões, Guia, Caixas e Coleta, com os dados do Dados.lua.
+-- Abre pela moeda do minimapa. Fica num arquivo à parte: se algo aqui falhar, a dica do item continua.
+
+local _, G = ...
+if not G or not G.D then return end
+local D = G.D
+local dizer, moeda, numero = G.dizer, G.moeda, G.numero
+local OURO, CINZA, VERDE, BRANCO = "|cffffd100", "|cff9d9d9d", "|cff40ff40", "|cffffffff"
+local LINHAS, ALTURA = 15, 22
+local TAXA = 0.05
+
+local janela, abaAtual, linhasDaAba, deslocamento, selecionada = nil, "resumo", {}, 0, nil
+-- Todas as linhas da aba, antes do filtro por nome; o texto do filtro; o cabeçalho inteiro (o da tela pode vir encurtado).
+local linhasCruas, filtroAtual, cabecalhoInteiro = {}, "", ""
+-- Ordenação por coluna: clicar no título de uma coluna ordena por ela; de novo, inverte; a terceira vez volta à
+-- ordem da aba. Cada aba guarda a sua escolha. As linhas trazem em k = {v1, v2, v3} o valor de cada coluna;
+-- sem k, vale o texto. Com seções, a ordem é dentro de cada uma.
+local ordemDasAbas, podeOrdenar = {}, false
+
+local function valorDaColuna(linha, coluna)
+  if linha.k and linha.k[coluna] ~= nil then return linha.k[coluna] end
+  local textoDaColuna = (coluna == 1 and linha.esq) or (coluna == 2 and linha.meio) or linha.dir
+  return string.lower((string.gsub(string.gsub(string.gsub(textoDaColuna or "", "|c%x%x%x%x%x%x%x%x", ""), "|r", ""), "|T.-|t", "")))
+end
+
+local function ordenar(linhas)
+  local o = podeOrdenar and ordemDasAbas[abaAtual]
+  if not o then return linhas end
+  local function antes(a, b)
+    local va, vb = valorDaColuna(a, o.coluna), valorDaColuna(b, o.coluna)
+    if type(va) ~= type(vb) then return type(va) == "number" end   -- números antes de textos
+    if va == vb then return false end
+    if o.sentido == 1 then return va < vb end
+    return va > vb
+  end
+  local saida, grupo = {}, {}
+  local function despejar()
+    table.sort(grupo, antes)
+    for _, l in ipairs(grupo) do saida[#saida + 1] = l end
+    grupo = {}
+  end
+  for _, l in ipairs(linhas) do
+    if l.titulo then despejar(); saida[#saida + 1] = l else grupo[#grupo + 1] = l end
+  end
+  despejar()
+  return saida
+end
+
+-- A informação-chave da aba (profissão escolhida, total, saldo, filtro ligado): vai numa linha própria, maior e em cor,
+-- acima da explicação. As abas a devolvem antes de uma quebra de linha: "destaque\nexplicação".
+local destaqueAtual = ""
+local function B(texto) return "|cffffffff" .. tostring(texto) .. "|r" end
+-- Na linha de destaque o espaço é curto: de 1 ouro para cima, o valor vai arredondado para ouro inteiro.
+local function redonda(cobre)
+  if math.abs(cobre) >= 10000 then return moeda(math.floor(cobre / 10000 + 0.5) * 10000) end
+  return moeda(cobre)
+end
+
+-- Os avisos vão para o chat e também para a linha de estado da janela, onde ficam à vista por alguns segundos.
+local dizerNoChat = dizer
+local avisoNaJanela, avisoAte = nil, 0
+local function relogio() return (GetTime and GetTime()) or 0 end
+dizer = function(texto)
+  dizerNoChat(texto)
+  avisoNaJanela, avisoAte = texto, relogio() + 10
+  if janela and janela.estado and janela:IsShown() then janela.estado:SetText(OURO .. texto .. "|r") end
+end
+
+local function textoDoEstado()
+  if avisoNaJanela and relogio() <= avisoAte then return OURO .. avisoNaJanela .. "|r" end
+  avisoNaJanela = nil
+  local velhos = G.diasDosDados and G.diasDosDados()
+  if velhos then return "|cffff5050Preços de " .. velhos .. (velhos == 1 and " dia" or " dias") .. " atrás: a atualização parou|r" end
+  -- No título cabe pouco: "9202 itens · Horde 114 · há 51 min".
+  local curto = string.gsub(G.resumo(), " Auction House", "")
+  curto = string.gsub(curto, " itens de ", " itens  ·  ")
+  curto = string.gsub(curto, ", coletados ", "  ·  ")
+  return curto
+end
+
+-- O cabeçalho tem duas linhas. Texto maior que isso é cortado no fim de uma frase, e o resto aparece ao passar o mouse.
+local LIMITE_DO_CABECALHO = 190
+local MAIS = "(passe o mouse)"
+-- O tamanho que o texto ocupa na tela: sem os códigos de cor, e com cada ícone (as moedas) valendo duas letras.
+local function tamanhoNaTela(texto)
+  local limpo = string.gsub(texto, "|T.-|t", "xx")
+  limpo = string.gsub(limpo, "|c%x%x%x%x%x%x%x%x", "")
+  return #(string.gsub(limpo, "|r", ""))
+end
+
+-- Corta só no fim de uma frase, para nunca partir um código de cor ou de ícone ao meio. Sem fim de frase que
+-- caiba, o texto vai inteiro e a própria caixa o limita.
+local function encurtar(texto, limite)
+  limite = limite or LIMITE_DO_CABECALHO
+  if tamanhoNaTela(texto) <= limite then return texto, false end
+  local corte, de = nil, 1
+  while true do
+    local p = string.find(texto, ". ", de, true)
+    if not p or tamanhoNaTela(string.sub(texto, 1, p)) > limite - (#MAIS + 2) then break end
+    corte, de = p, p + 1
+  end
+  if not corte then return texto, true end
+  return string.sub(texto, 1, corte) .. " " .. OURO .. MAIS .. "|r", true
+end
+
+local function semCores(texto)
+  return (string.gsub(string.gsub(texto or "", "|c%x%x%x%x%x%x%x%x", ""), "|r", ""))
+end
+
+-- Filtro por nome: ficam as linhas cujo texto da esquerda contém o que foi digitado, e os títulos das seções que sobraram.
+local function filtrar(linhas)
+  if filtroAtual == "" then return linhas end
+  local saida, titulo = {}, nil
+  for _, l in ipairs(linhas) do
+    if l.titulo then
+      titulo = l
+    elseif string.find(string.lower(semCores(l.esq)), filtroAtual, 1, true)
+      or (l.busca and string.find(string.lower(l.busca), filtroAtual, 1, true)) then
+      if titulo then saida[#saida + 1] = titulo; titulo = nil end
+      saida[#saida + 1] = l
+    end
+  end
+  return saida
+end
+
+-- ---- Dados ----
+
+local function nome(id)
+  return (D.nomes and D.nomes[id]) or (D.cat and D.cat[id] and D.cat[id][1]) or ("item " .. id)
+end
+
+local function meuNome()
+  local eu = UnitName and UnitName("player")
+  return eu or ""
+end
+
+-- ---- Favoritos ----
+-- GoblinomicsOpcoes.favoritos[id] = {p = preço na visita atual, a = preço na visita anterior, t = hora da visita}.
+-- Como no site: uma visita só vira "a anterior" depois de 2 horas, e só mudanças de 5% ou mais aparecem.
+local VISITA, MUDANCA = 2 * 3600, 0.05
+local visitaConferida = false
+
+local function favoritos()
+  if type(GoblinomicsOpcoes) ~= "table" then return {} end
+  if type(GoblinomicsOpcoes.favoritos) ~= "table" then GoblinomicsOpcoes.favoritos = {} end
+  return GoblinomicsOpcoes.favoritos
+end
+
+local function agora()
+  return (time and time()) or 0
+end
+
+local function ehFavorito(id)
+  return id ~= nil and favoritos()[id] ~= nil
+end
+G.ehFavorito = ehFavorito
+
+local function alternarFavorito(id)
+  local f = favoritos()
+  if f[id] then
+    f[id] = nil
+    dizer(nome(id) .. " saiu dos favoritos.")
+  else
+    local i = D.itens[id]
+    f[id] = {p = i and i.m or nil, t = agora()}
+    dizer(nome(id) .. " entrou nos favoritos. Eles ficam no alto da aba Resumo.")
+  end
+end
+
+-- Uma vez por sessão: o preço guardado há 2 horas ou mais vira o "da última visita".
+local function conferirVisita()
+  if visitaConferida then return end
+  visitaConferida = true
+  local t = agora()
+  for id, f in pairs(favoritos()) do
+    local i = D.itens[id]
+    if type(f) == "table" and (not f.t or t - f.t >= VISITA) then
+      f.a = f.p
+      f.p = i and i.m or f.p
+      f.t = t
+    end
+  end
+end
+
+-- A estrela de cada linha: acesa nos favoritos; nas outras linhas só aparece, apagada, com o mouse em cima,
+-- para a lista não ficar cheia de estrelas cinzas. Clicar nela marca ou desmarca.
+local ESTRELA = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
+G.ESTRELA = ESTRELA
+
+local function pintarEstrela(linha, comMouse)
+  local e, d = linha.estrela, linha.dados
+  if not e then return end
+  if not d or not d.id then e:Hide(); return end
+  if ehFavorito(d.id) then
+    if e.figura.SetDesaturated then e.figura:SetDesaturated(false) end
+    e:SetAlpha(1); e:Show()
+  elseif comMouse then
+    if e.figura.SetDesaturated then e.figura:SetDesaturated(true) end
+    e:SetAlpha(0.45); e:Show()
+  else
+    e:Hide()
+  end
+end
+
+-- `aoMudar` redesenha a lista depois do clique.
+local function criarEstrela(linha, aoMudar)
+  local e = CreateFrame("Button", nil, linha)
+  e:SetSize(14, 14)
+  e.figura = e:CreateTexture(nil, "OVERLAY")
+  e.figura:SetAllPoints(e)
+  e.figura:SetTexture(ESTRELA)
+  e:SetScript("OnEnter", function(self)
+    pintarEstrela(linha, true)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine((linha.dados and ehFavorito(linha.dados.id)) and "Tirar dos favoritos" or "Marcar como favorito")
+    GameTooltip:Show()
+  end)
+  e:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+    pintarEstrela(linha, (linha.IsMouseOver and linha:IsMouseOver()) and true or false)
+  end)
+  e:SetScript("OnClick", function()
+    if linha.dados and linha.dados.id then
+      alternarFavorito(linha.dados.id)
+      aoMudar()
+    end
+  end)
+  e:Hide()
+  linha.estrela = e
+  return e
+end
+
+-- Com o mouse saindo da linha para a própria estrela, ela continua à vista.
+local function mouseNaEstrela(linha)
+  local e = linha.estrela
+  return (e and e.IsMouseOver and e:IsMouseOver()) and true or false
+end
+
+-- Para o teste fora do jogo simular uma sessão nova.
+G.esquecerVisita = function() visitaConferida = false end
+
+local function linhasDosFavoritos()
+  conferirVisita()
+  local ids = {}
+  for id in pairs(favoritos()) do ids[#ids + 1] = id end
+  table.sort(ids, function(a, b) return nome(a) < nome(b) end)
+  local linhas = {}
+  for _, id in ipairs(ids) do
+    local i, f = D.itens[id] or {}, favoritos()[id]
+    local meio = i.m and moeda(i.m) or (CINZA .. "nada à venda|r")
+    if i.m and i.h and i.h > 0 then
+      local pct = math.floor((i.m - i.h) / i.h * 100 + 0.5)
+      meio = meio .. (pct <= 0 and VERDE or "|cffff6060") .. string.format(" (%+d%%)", pct) .. "|r"
+    end
+    local dir = CINZA .. (i.h and ("média " .. moeda(i.h) .. CINZA) or "sem média ainda") .. "|r"
+    if type(f) == "table" and f.a and i.m and f.a > 0 and math.abs(i.m - f.a) / f.a >= MUDANCA then
+      local pct = math.floor((i.m - f.a) / f.a * 100 + 0.5)
+      dir = (pct <= 0 and VERDE or "|cffff6060") .. string.format("%+d%% desde a última visita", pct) .. "|r"
+    end
+    linhas[#linhas + 1] = {id = id, esq = nome(id), meio = meio, dir = dir}
+  end
+  return linhas
+end
+
+-- A lista "|Nome|Nome|" tem o personagem? O nome do jogo pode vir sem o sobrenome, então basta começar igual.
+local function euSei(quem)
+  local eu = meuNome()
+  return quem ~= nil and eu ~= "" and string.find(quem, "|" .. eu, 1, true) ~= nil
+end
+
+local function iconeDe(id)
+  local busca = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
+  if not busca then return nil end
+  local ok, textura = pcall(busca, id)
+  return ok and textura or nil
+end
+
+local function zonaAtual()
+  local a = GetRealZoneText and GetRealZoneText() or ""
+  local b = GetZoneText and GetZoneText() or ""
+  return a, b
+end
+
+-- Receitas com lucro agora e com saída, da que mais rende por dia para a que menos.
+local function receitas(soMinhas)
+  local saida = {}
+  for id, f in pairs(D.fab or {}) do
+    local i = D.itens[id]
+    if i and i.l and i.l > 0 and i.d and i.d >= 1 and (not soMinhas or euSei(f.q)) then
+      saida[#saida + 1] = {id = id, f = f, i = i, porDia = i.l * i.d}
+    end
+  end
+  table.sort(saida, function(a, b) return a.porDia > b.porDia end)
+  return saida
+end
+
+-- Mapas para a profissão ("e" ervas, "m" minérios), do maior valor médio para o menor. O valor médio é o
+-- dos materiais comuns com venda, sem a taxa do leilão, como na aba Coleta do site.
+local function mapas(tipo)
+  local saida = {}
+  for _, z in ipairs(D.coleta or {}) do
+    local ids = z[tipo]
+    if ids then
+      local soma, n, itens = 0, 0, {}
+      for _, id in ipairs(ids) do
+        local i = D.itens[id]
+        if i and i.m then
+          itens[#itens + 1] = {id = id, valor = i.m * (1 - TAXA)}
+          if i.d and i.d > 0 then soma, n = soma + i.m * (1 - TAXA), n + 1 end
+        end
+      end
+      table.sort(itens, function(a, b) return a.valor > b.valor end)
+      if #itens > 0 then
+        saida[#saida + 1] = {z = z.z, nv = z.nv, itens = itens, media = n > 0 and soma / n or 0}
+      end
+    end
+  end
+  table.sort(saida, function(a, b) return a.media > b.media end)
+  return saida
+end
+
+-- ---- Auctionator: cria a lista de compras lá dentro ----
+
+local function listaNoAuctionator(nomeDaLista, termos)
+  local api = Auctionator and Auctionator.API and Auctionator.API.v1
+  if not api or not api.CreateShoppingList then
+    dizer("o Auctionator não está disponível para criar a lista.")
+    return
+  end
+  if #termos == 0 then
+    dizer("nada para pôr na lista.")
+    return
+  end
+  local buscas = {}
+  for _, t in ipairs(termos) do
+    local busca
+    if api.ConvertToSearchString then
+      local ok, texto = pcall(api.ConvertToSearchString, G.QUEM_CHAMA, {searchString = t.nome, isExact = true, quantity = t.q})
+      if ok and type(texto) == "string" then busca = texto end
+    end
+    -- Sem a conversão do Auctionator: o nome entre aspas é busca exata.
+    buscas[#buscas + 1] = busca or ('"' .. t.nome .. '"')
+  end
+  local ok, erro = pcall(api.CreateShoppingList, G.QUEM_CHAMA, nomeDaLista, buscas)
+  if ok then
+    dizer(VERDE .. "lista criada no Auctionator:|r " .. nomeDaLista .. " (" .. #buscas .. " itens). Abra o leilão, aba Shopping.")
+  else
+    dizer("o Auctionator recusou a lista: " .. tostring(erro))
+  end
+end
+
+-- ---- Aba Leilão: a consulta da casa de leilões, com os preços da última coleta ----
+-- D.cat[id] = {nome, raridade (0 a 5), nível exigido, categoria, subcategoria, encaixe (só armadura)}, só de
+-- itens com anúncio.
+
+local F = {texto = "", classe = nil, sub = nil, encaixe = nil, raridade = 0, de = nil, ate = nil, ordem = "nome", sentido = 1}
+local RARIDADES = {[0] = "Raridade: todas", [2] = "Incomum ou mais", [3] = "Raro ou mais", [4] = "Épico ou mais"}
+local PROXIMA_RARIDADE = {[0] = 2, [2] = 3, [3] = 4, [4] = 0}
+local COR_DA_RARIDADE = {[0] = "|cff9d9d9d", [1] = "|cffffffff", [2] = "|cff1eff00", [3] = "|cff0070dd", [4] = "|cffa335ee", [5] = "|cffff8000"}
+local entradas, minusculos, rolagemCat = {}, {}, 0
+
+local function resultados()
+  local saida, busca = {}, string.lower(F.texto or "")
+  for id, c in pairs(D.cat or {}) do
+    local i = D.itens[id]
+    local nivel = c[3] or 0
+    if i and i.m and (not F.classe or c[4] == F.classe) and (not F.sub or c[5] == F.sub)
+      and (not F.encaixe or c[6] == F.encaixe)
+      and (c[2] or 1) >= F.raridade and (not F.de or nivel >= F.de) and (not F.ate or nivel <= F.ate) then
+      local achou = busca == ""
+      if not achou then
+        local baixo = minusculos[id]
+        if not baixo then
+          baixo = string.lower(c[1])
+          minusculos[id] = baixo
+        end
+        achou = string.find(baixo, busca, 1, true) ~= nil
+      end
+      if achou then
+        local e = entradas[id]
+        if not e then
+          e = {id = id, nome = c[1], raridade = c[2] or 1, nivel = nivel}
+          entradas[id] = e
+        end
+        e.qtd, e.preco = i.q or 0, i.m
+        e.pct = (i.h and i.h > 0) and ((i.m - i.h) / i.h * 100) or nil
+        saida[#saida + 1] = e
+      end
+    end
+  end
+  local chave, crescente = F.ordem, F.sentido == 1
+  local semMedia = crescente and 1e9 or -1e9
+  table.sort(saida, function(a, b)
+    local x, y = a[chave], b[chave]
+    -- Sem média para comparar: vai para o fim.
+    if chave == "pct" then x, y = x or semMedia, y or semMedia end
+    if x ~= y then
+      if crescente then return x < y else return x > y end
+    end
+    if a.nome ~= b.nome then return a.nome < b.nome end
+    return a.id < b.id
+  end)
+  return saida
+end
+
+-- A lista da esquerda: todas, cada categoria, sob a escolhida as subcategorias dela e, sob a subcategoria
+-- escolhida, onde a peça se veste (cabeça, ombros...).
+local function categorias()
+  local lista = {{rotulo = "Todas as categorias"}}
+  for _, c in ipairs(D.classes or {}) do
+    lista[#lista + 1] = {rotulo = c.n, c = c.id}
+    if F.classe == c.id then
+      for _, s in ipairs(c.s or {}) do
+        lista[#lista + 1] = {rotulo = s[2], c = c.id, s = s[1]}
+        if F.sub == s[1] then
+          for _, e in ipairs(s[3] or {}) do lista[#lista + 1] = {rotulo = e[2], c = c.id, s = s[1], e = e[1]} end
+        end
+      end
+    end
+  end
+  return lista
+end
+
+-- Com o leilão aberto, busca na hora na aba Shopping do Auctionator; fora dele, deixa uma lista pronta.
+local function buscarNoAuctionator(nomeDoItem)
+  local api = Auctionator and Auctionator.API and Auctionator.API.v1
+  if api and api.MultiSearchExact and AuctionHouseFrame and AuctionHouseFrame:IsShown() then
+    local ok = pcall(api.MultiSearchExact, G.QUEM_CHAMA, {nomeDoItem})
+    if ok then return end
+  end
+  listaNoAuctionator("Goblinomics: busca", {{nome = nomeDoItem}})
+end
+
+-- ---- Conteúdo de cada aba: {texto do cabeçalho, linhas} ----
+-- Linha: id (item), esq, meio, dir, titulo (linha de seção), dica (função que preenche a dica), dados.
+
+local opcoes = {soMinhas = true, tipoDeColeta = "e"}
+
+-- ---- Aba Caixas: as Waylaid Crates que a pessoa tem e o jeito mais barato de encher cada uma ----
+-- D.caixas[caixa] = {n = nome, r = raridade, f = Merchant's Favor que rende, {item, quantidade, nome}, ...}:
+-- qualquer um dos enchimentos serve.
+
+local comprasDasCaixas, favorDasCaixas = {}, 0
+
+-- Bolsas e banco. O jogo guarda o que viu no banco, então conta mesmo com ele fechado.
+local function tenho(id)
+  local conta = (C_Item and C_Item.GetItemCount) or GetItemCount
+  if not conta then return 0 end
+  local ok, n = pcall(conta, id, true)
+  return (ok and type(n) == "number") and n or 0
+end
+
+-- O scan do Auctionator vale quando é de hoje; senão, o menor preço da última coleta.
+local function precoDeCompra(id)
+  if G.precoDoScan then
+    local preco, dias = G.precoDoScan(id)
+    if preco and dias == 0 then return preco end
+  end
+  local i = D.itens[id]
+  return i and i.m
+end
+
+-- Enche as caixas uma a uma, cada qual com a opção que sai mais barata contando o que já está guardado.
+local function planoDaCaixa(c, quantas)
+  local estoque, usos, custo, semPreco = {}, {}, 0, 0
+  for k, op in ipairs(c) do estoque[k] = tenho(op[1]) end
+  for _ = 1, quantas do
+    local melhor, valorDoMelhor, faltaDoMelhor
+    for k, op in ipairs(c) do
+      local falta = math.max(0, op[2] - estoque[k])
+      local preco = precoDeCompra(op[1])
+      local valor = (falta == 0) and 0 or (preco and falta * preco)
+      if valor and (not valorDoMelhor or valor < valorDoMelhor) then melhor, valorDoMelhor, faltaDoMelhor = k, valor, falta end
+    end
+    if melhor then
+      estoque[melhor] = math.max(0, estoque[melhor] - c[melhor][2])
+      usos[melhor] = usos[melhor] or {caixas = 0, comprar = 0}
+      usos[melhor].caixas = usos[melhor].caixas + 1
+      usos[melhor].comprar = usos[melhor].comprar + faltaDoMelhor
+      custo = custo + valorDoMelhor
+    else
+      semPreco = semPreco + 1
+    end
+  end
+  return usos, custo, semPreco
+end
+
+local function linhasDasCaixas(todas)
+  local linhas, ids = {}, {}
+  comprasDasCaixas = {}
+  local total, caixas, semPreco, favor = 0, 0, 0, 0
+  for id in pairs(D.caixas or {}) do ids[#ids + 1] = id end
+  table.sort(ids)
+  for _, id in ipairs(ids) do
+    local c = D.caixas[id]
+    local minhas = tenho(id)
+    if minhas > 0 or todas then
+      -- Sem a caixa, a conta é de uma só, para comparar antes de comprar a caixa.
+      local usos, custo, faltou = planoDaCaixa(c, math.max(1, minhas))
+      local partes = {}
+      for k, op in ipairs(c) do
+        local u = usos[k]
+        if u then
+          local levam = u.caixas * op[2]
+          partes[#partes + 1] = levam .. " " .. op[3] .. (u.comprar < levam and (CINZA .. " (tem " .. (levam - u.comprar) .. ")|r") or "")
+          if minhas > 0 and u.comprar > 0 then comprasDasCaixas[#comprasDasCaixas + 1] = {nome = op[3], q = u.comprar} end
+        end
+      end
+      if minhas > 0 then total, caixas, semPreco = total + custo, caixas + minhas, semPreco + faltou end
+      -- Favor que a fileira rende: o de todas as caixas dela (ou o de uma, se a pessoa não tem nenhuma).
+      local rende = (c.f or 0) * math.max(1, minhas)
+      if minhas > 0 then favor = favor + rende end
+      local cor = (c.r or 1) >= 2 and "|cff1eff00" or BRANCO
+      local meio
+      if faltou > 0 and #partes == 0 then meio = CINZA .. "sem preço|r"
+      elseif custo == 0 then meio = VERDE .. "já tem tudo|r"
+      else meio = moeda(custo) end
+      linhas[#linhas + 1] = {id = id, minhas = minhas, k = {c.n, custo or -1, nil},
+        esq = (minhas > 0 and (OURO .. minhas .. "x |r") or (CINZA .. "0x |r")) .. cor .. c.n .. "|r"
+          .. (rende > 0 and (CINZA .. " · |r" .. OURO .. rende .. " Favor|r") or ""),
+        meio = meio, dir = table.concat(partes, " + "),
+        dica = function(dica)
+          dica:AddLine("Waylaid Crate: " .. c.n)
+          dica:AddLine("Qualquer um destes enche a caixa:", 0.6, 0.6, 0.6)
+          for _, op in ipairs(c) do
+            local preco, guardado = precoDeCompra(op[1]), tenho(op[1])
+            dica:AddDoubleLine(op[2] .. " " .. op[3] .. (guardado > 0 and (" (tem " .. guardado .. ")") or ""),
+              preco and moeda(preco * op[2]) or "sem preço", 1, 1, 1, 1, 1, 1)
+          end
+          dica:AddLine("Preço do enchimento inteiro, pelo menor anúncio.", 0.6, 0.6, 0.6, true)
+          if (c.f or 0) > 0 then
+            local umaCaixa = custo / math.max(1, minhas)
+            dica:AddLine("Rende " .. c.f .. " Merchant's Favor por caixa" .. (c.n:find("Artisan") and " (valor dos guias, não confirmado)" or "")
+              .. (umaCaixa > 0 and (": " .. moeda(math.floor(umaCaixa / c.f + 0.5)) .. " por ponto.") or "."), 1, 0.82, 0, true)
+            if minhas > 1 then dica:AddLine("Suas " .. minhas .. " caixas: " .. rende .. " Merchant's Favor no total.", 1, 0.82, 0, true) end
+          end
+        end}
+    end
+  end
+  favorDasCaixas = favor
+  -- As que a pessoa tem primeiro.
+  table.sort(linhas, function(a, b)
+    if (a.minhas > 0) ~= (b.minhas > 0) then return a.minhas > 0 end
+    return a.id < b.id
+  end)
+  local cabecalho
+  if caixas == 0 then
+    cabecalho = "Nenhuma caixa nas bolsas nem no banco\n" .. (todas and "A conta abaixo é de uma caixa de cada tipo." or "Waylaid Crates guardadas aparecem aqui com o enchimento mais barato.")
+  else
+    cabecalho = B(caixas) .. (caixas == 1 and " caixa" or " caixas") .. "  ·  encher tudo: " .. B(moeda(total))
+      .. (favor > 0 and ("  ·  rendem " .. B(favor) .. " Favor") or "")
+      .. "\n" .. ((favor > 0 and total > 0) and (moeda(math.floor(total / favor + 0.5)) .. CINZA .. " por ponto de Favor.|r ") or "")
+      .. "Caixas das bolsas e do banco, pelo enchimento mais barato. O que você já tem guardado é descontado."
+      .. (semPreco > 0 and (" " .. semPreco .. " sem preço no leilão.") or "")
+  end
+  if #linhas == 0 then linhas[1] = {esq = CINZA .. "Use o botão abaixo para ver o custo de todos os tipos de caixa.|r"} end
+  return cabecalho, linhas
+end
+
+-- ---- Aba Guia: o caminho mais barato para subir uma profissão, do nível do personagem ao teto ----
+-- D.guia[profissão] = {n = nome em inglês, t = teto, {d = receita, i = item feito, a = amarela, c = cinza,
+-- f = feitos por vez, m = {material, quantidade, ...}, q = habilidade que o item da receita exige, e = a mesma
+-- estimada (receita de instrutor), r = item que ensina, v = 1 se vendedor da facção o vende}, ...}.
+-- D.habilidades["Nome"] = {[profissão] = nível, r = "|receita|receita|"}, pela API da Blizzard.
+
+local comprasDoGuia, guiaCalculado = {}, nil
+
+local function nomeDoItem(id)
+  local n = (D.nomes and D.nomes[id]) or (D.cat and D.cat[id] and D.cat[id][1])
+  if n then return n end
+  local busca = C_Item and C_Item.GetItemNameByID
+  if busca then
+    local ok, doJogo = pcall(busca, id)
+    if ok and type(doJogo) == "string" and doJogo ~= "" then return doJogo end
+  end
+  return "item " .. id
+end
+
+-- O que a API da Blizzard sabe deste personagem. O nome do jogo pode vir sem o sobrenome.
+local function minhaFicha()
+  local eu = meuNome()
+  if eu == "" then return nil end
+  for quem, ficha in pairs(D.habilidades or {}) do
+    if quem == eu or string.sub(quem, 1, #eu + 1) == eu .. " " then return ficha end
+  end
+  return nil
+end
+
+-- Nível e limite atual na profissão, perguntando ao jogo pelos caminhos que cada versão do cliente tem.
+local function habilidadeNoJogo(id, emIngles)
+  if C_TradeSkillUI and C_TradeSkillUI.GetProfessionInfoBySkillLineID then
+    local ok, info = pcall(C_TradeSkillUI.GetProfessionInfoBySkillLineID, id)
+    if ok and type(info) == "table" and type(info.skillLevel) == "number" and info.skillLevel > 0 then
+      return info.skillLevel, info.maxSkillLevel
+    end
+  end
+  if GetNumSkillLines and GetSkillLineInfo then
+    local ok, quantas = pcall(GetNumSkillLines)
+    if ok and type(quantas) == "number" then
+      for k = 1, quantas do
+        local certo, linha, cabecalho, _, nivel, _, _, limite = pcall(GetSkillLineInfo, k)
+        if certo and not cabecalho and linha == emIngles and type(nivel) == "number" then return nivel, limite end
+      end
+    end
+  end
+  if GetProfessions and GetProfessionInfo then
+    local ok, a, b, c, d, e, f = pcall(GetProfessions)
+    if ok then
+      for _, indice in pairs({a, b, c, d, e, f}) do
+        local certo, linha, _, nivel, limite, _, _, numero = pcall(GetProfessionInfo, indice)
+        if certo and (numero == id or linha == emIngles) and type(nivel) == "number" then return nivel, limite end
+      end
+    end
+  end
+  return nil
+end
+
+-- nível, limite atual (se o jogo disse) e de onde veio: "jogo", "api" ou nil (o personagem não tem a profissão).
+local function minhaHabilidade(id)
+  local g = D.guia and D.guia[id]
+  if not g then return nil end
+  local nivel, limite = habilidadeNoJogo(id, g.n)
+  if nivel then return nivel, limite, "jogo" end
+  local ficha = minhaFicha()
+  if ficha and ficha[id] then return ficha[id], nil, "api" end
+  return nil
+end
+
+-- As profissões do guia que o personagem tem; sem nenhuma à vista, todas.
+local function profissoesDoGuia()
+  local todas, minhas = {}, {}
+  for id in pairs(D.guia or {}) do todas[#todas + 1] = id end
+  table.sort(todas, function(a, b) return D.guia[a].n < D.guia[b].n end)
+  for _, id in ipairs(todas) do
+    if minhaHabilidade(id) then minhas[#minhas + 1] = id end
+  end
+  return #minhas > 0 and minhas or todas
+end
+
+-- Chance de ganhar o ponto: certa enquanto a receita está laranja, cai em linha reta do amarelo ao cinza.
+local function chanceDePonto(r, nivel)
+  if nivel < r.a then return 1 end
+  if nivel >= r.c then return 0 end
+  return (r.c - nivel) / (r.c - r.a)
+end
+
+-- Leilão (ou o scan de hoje do Auctionator) e vendedor NPC: o mais barato dos dois.
+local function precoDoMaterial(id)
+  local leilao, npc = precoDeCompra(id), D.npc and D.npc[id]
+  if npc and (not leilao or npc <= leilao) then return npc, true end
+  return leilao, false
+end
+
+-- Ponto a ponto, escolhe a receita que dá o ponto pelo menor custo de materiais, descontando o que está
+-- guardado. Devolve os passos (pontos seguidos com a mesma receita) e o total.
+local function caminhoDoGuia(g, de, comDrop)
+  local ficha, estoque, candidatas = minhaFicha(), {}, {}
+  local function guardado(id)
+    if estoque[id] == nil then estoque[id] = tenho(id) end
+    return estoque[id]
+  end
+  for _, r in ipairs(g) do
+    local sei = ficha ~= nil and ficha.r ~= nil and string.find(ficha.r, "|" .. r.d .. "|", 1, true) ~= nil
+    local precoDaReceita = r.r and D.itens[r.r] and D.itens[r.r].m or nil
+    -- Sem "incluir drops": só o que se resolve na cidade (já sabe, instrutor, vendedor ou receita à venda agora).
+    if comDrop or sei or not r.r or r.v or precoDaReceita then
+      local c = {r = r, sei = sei, aprende = sei and 0 or (r.q or r.e or 1), precos = {}, doNpc = {},
+        precoDaReceita = (not sei and not r.v) and precoDaReceita or nil}
+      for k = 1, #r.m, 2 do c.precos[k], c.doNpc[k] = precoDoMaterial(r.m[k]) end
+      candidatas[#candidatas + 1] = c
+    end
+  end
+  -- Custo de fabricar "vezes" vezes agora: o que sai do bolso (só o que falta comprar) e o valor de mercado
+  -- de tudo o que se gasta, guardado ou não. nil se falta material sem preço.
+  -- A escolha da receita usa o valor de mercado: material guardado não é de graça, dava para vender. Sem
+  -- isso, quem tem pano sobrando era mandado fabricar com 10% de chance de ponto "porque não custa nada".
+  local function custo(c, vezes)
+    local bolso, mercado = 0, 0
+    for k = 1, #c.r.m, 2 do
+      local precisa = c.r.m[k + 1] * vezes
+      local falta = math.max(0, precisa - guardado(c.r.m[k]))
+      if falta > 0 and not c.precos[k] then return nil end
+      bolso = bolso + falta * (c.precos[k] or 0)
+      mercado = mercado + precisa * (c.precos[k] or 0)
+    end
+    return bolso, mercado
+  end
+  local passos, total, semPreco, volta, adotadas, atual = {}, 0, 0, 0, {}, nil
+  for nivel = de, (g.t or 300) - 1 do
+    local melhor, valorDaMelhor, custoDaMelhor, vezesDaMelhor
+    local travadas = {}
+    for _, c in ipairs(candidatas) do
+      if c.aprende <= nivel then
+        local chance = chanceDePonto(c.r, nivel)
+        if chance > 0 then
+          local vezes = 1 / chance
+          local preco, valor = custo(c, vezes)
+          if preco then
+            -- A receita comprada no leilão pesa na escolha, repartida pelos pontos em que ainda serve.
+            if c.precoDaReceita and not adotadas[c] then valor = valor + c.precoDaReceita / math.max(1, (c.r.c - nivel) * 0.6) end
+            -- Trocar de receita só quando compensa de verdade: evita um vaivém de um ponto.
+            if c == atual then valor = valor * 0.95 end
+            if not valorDaMelhor or valor < valorDaMelhor then melhor, valorDaMelhor, custoDaMelhor, vezesDaMelhor = c, valor, preco, vezes end
+          elseif chance == 1 and #travadas < 3 then
+            travadas[#travadas + 1] = c
+          end
+        end
+      end
+    end
+    local ultimo = passos[#passos]
+    if melhor then
+      local p = ultimo
+      if not p or p.c ~= melhor then
+        p = {c = melhor, de = nivel, vezes = 0, custo = 0, compras = {}, usa = {}}
+        passos[#passos + 1] = p
+        if melhor.precoDaReceita and not adotadas[melhor] then
+          p.receita = melhor.precoDaReceita
+          total = total + p.receita
+        end
+        adotadas[melhor] = true
+      end
+      for k = 1, #melhor.r.m, 2 do
+        local id, precisa = melhor.r.m[k], melhor.r.m[k + 1] * vezesDaMelhor
+        local doEstoque = math.min(guardado(id), precisa)
+        estoque[id] = estoque[id] - doEstoque
+        p.usa[id] = (p.usa[id] or 0) + precisa
+        if precisa > doEstoque then p.compras[id] = (p.compras[id] or 0) + precisa - doEstoque end
+      end
+      p.ate, p.vezes, p.custo = nivel + 1, p.vezes + vezesDaMelhor, p.custo + custoDaMelhor
+      total, atual = total + custoDaMelhor, melhor
+    else
+      -- Nada com preço neste ponto: o trecho fica em aberto, com as receitas que serviriam.
+      if not ultimo or not ultimo.aberto then
+        ultimo = {aberto = true, de = nivel, travadas = travadas}
+        passos[#passos + 1] = ultimo
+      end
+      ultimo.ate, semPreco, atual = nivel + 1, semPreco + 1, nil
+    end
+  end
+  -- O que volta vendendo o que se fabrica, sem contar mais do que o leilão absorve num dia.
+  for _, p in ipairs(passos) do
+    if p.c then
+      local i = D.itens[p.c.r.i]
+      if i and i.m and i.d and i.d > 0 then
+        p.volta = math.floor(math.min(p.vezes * (p.c.r.f or 1), i.d) * i.m * (1 - TAXA))
+        volta = volta + p.volta
+      end
+    end
+  end
+  return passos, total, semPreco, volta
+end
+
+local function linhasDoGuia()
+  comprasDoGuia = {}
+  local lista = profissoesDoGuia()
+  if #lista == 0 then
+    return "O guia de profissões ainda não chegou neste arquivo de preços. Recarregue daqui a pouco.", {}
+  end
+  local id = opcoes.guiaProf
+  local valida = false
+  for _, p in ipairs(lista) do if p == id then valida = true end end
+  if not valida then id = lista[1]; opcoes.guiaProf = id end
+  local g = D.guia[id]
+  local nivel, limite, fonte = minhaHabilidade(id)
+  local teto = g.t or 300
+  local de = math.max(1, math.min(nivel or 1, teto))
+  -- emDestaque: a profissão escolhida e o nível, em destaque; onde: a ressalva sobre de onde veio o nível.
+  local emDestaque, onde = B(g.n) .. "  ·  nível " .. B(nivel or 1), ""
+  if not nivel then onde = "Não achei esta profissão no personagem; o caminho começa do 1."
+  elseif fonte == "api" then onde = "Nível segundo a Blizzard (o jogo não informou; pode estar atrasado)." end
+  if de >= teto then
+    return emDestaque .. "  ·  já está no teto (" .. teto .. ")\n" .. (onde ~= "" and (onde .. " ") or "")
+      .. "Nada a subir nesta profissão. O botão \"Trocar profissão\" mostra as outras.", {}
+  end
+  -- Refazer a conta a cada rolagem seria desperdício: vale por alguns segundos.
+  local chave = id .. ":" .. de .. ":" .. tostring(opcoes.guiaComDrop)
+  local agora = GetTime and GetTime() or 0
+  if not guiaCalculado or guiaCalculado.chave ~= chave or agora - guiaCalculado.quando > 5 or agora < guiaCalculado.quando then
+    local passos, total, semPreco, volta = caminhoDoGuia(g, de, opcoes.guiaComDrop)
+    guiaCalculado = {chave = chave, quando = agora, passos = passos, total = total, semPreco = semPreco, volta = volta}
+  end
+  local c = guiaCalculado
+  local linhas, somadas = {}, {}
+  for _, p in ipairs(c.passos) do
+    local faixa = OURO .. p.de .. "-" .. p.ate .. "|r  "
+    if p.aberto then
+      local nomes = {}
+      for _, t in ipairs(p.travadas) do nomes[#nomes + 1] = nomeDoItem(t.r.i) end
+      linhas[#linhas + 1] = {esq = faixa .. CINZA .. "sem material à venda|r", meio = CINZA .. "?|r",
+        dir = CINZA .. (#nomes > 0 and table.concat(nomes, ", ") or "nenhuma receita disponível") .. "|r",
+        dica = function(dica)
+          dica:AddLine("Do " .. p.de .. " ao " .. p.ate .. ": sem caminho com preço")
+          dica:AddLine("Nenhuma receita deste trecho tem todos os materiais à venda no leilão ou no vendedor. Estas serviriam, com o material conseguido por conta própria:", 0.6, 0.6, 0.6, true)
+          for _, t in ipairs(p.travadas) do
+            local falta = {}
+            for k = 1, #t.r.m, 2 do
+              if not t.precos[k] then falta[#falta + 1] = nomeDoItem(t.r.m[k]) end
+            end
+            dica:AddDoubleLine(nomeDoItem(t.r.i), "falta preço de: " .. table.concat(falta, ", "), 1, 1, 1, 1, 0.5, 0.5)
+          end
+          if #p.travadas == 0 then dica:AddLine("Nenhuma receita laranja aqui entre as permitidas. Tente \"Incluir drops\".", 1, 0.5, 0.5, true) end
+        end}
+    else
+      local r, vezes = p.c.r, math.ceil(p.vezes - 0.001)
+      local origem
+      if p.c.sei then origem = VERDE .. "você já sabe|r"
+      elseif not r.r then origem = "Instrutor" .. (r.e and (CINZA .. " (por volta do " .. r.e .. ")|r") or "")
+      else
+        local onde = D.itens[r.r] and D.itens[r.r].o
+        if r.v then
+          -- "vendido por Fulano (Mapa), Beltrano...": o primeiro basta aqui; a dica mostra todos.
+          local quem = onde and (string.match(onde, "^vendido por ([^%(;,]+%b())") or string.match(onde, "^vendido por ([^;,]+)"))
+          origem = "Vendedor" .. (quem and (": " .. quem) or "")
+        elseif p.c.precoDaReceita then origem = "Receita no leilão: " .. moeda(p.c.precoDaReceita)
+        else origem = "|cffff8040Drop ou missão|r" .. (onde and (": " .. string.sub(string.match(onde, "^[^;]+") or onde, 1, 60)) or "") end
+      end
+      -- O custo usa o menor anúncio; se o passo pede mais do que há à venda, o preço real será maior.
+      local pouco = false
+      for k = 1, #r.m, 2 do
+        local item = r.m[k]
+        local i = D.itens[item]
+        if (p.compras[item] or 0) > 0 and not p.c.doNpc[k] and i and i.q and p.compras[item] > i.q then pouco = true end
+      end
+      for item, quanto in pairs(p.compras) do somadas[item] = (somadas[item] or 0) + quanto end
+      if p.receita then somadas[r.r] = 1 end
+      linhas[#linhas + 1] = {id = r.i, passo = p,
+        esq = faixa .. vezes .. "x " .. nomeDoItem(r.i),
+        meio = (p.custo + (p.receita or 0)) > 0 and ((pouco and "|cffff8040≥ |r" or "") .. moeda(math.floor(p.custo + (p.receita or 0) + 0.5))) or (VERDE .. "já tem tudo|r"),
+        dir = origem,
+        dica = function(dica)
+          dica:AddLine(nomeDoItem(r.i))
+          dica:AddLine("Do " .. p.de .. " ao " .. p.ate .. ": cerca de " .. vezes .. " fabricações.", 1, 0.82, 0, true)
+          local noInicio, noFim = chanceDePonto(r, p.de), chanceDePonto(r, p.ate - 1)
+          if noFim >= 1 then dica:AddLine("Laranja o trecho todo: cada fabricação dá um ponto.", 0.6, 0.6, 0.6, true)
+          else dica:AddLine(string.format("Chance de ponto: %d%% no começo, %d%% no fim (amarela aos %d, cinza aos %d).",
+            math.floor(noInicio * 100 + 0.5), math.floor(noFim * 100 + 0.5), r.a, r.c), 0.6, 0.6, 0.6, true) end
+          dica:AddLine(" ")
+          for k = 1, #r.m, 2 do
+            local item = r.m[k]
+            local usa, compra = math.ceil((p.usa[item] or 0) - 0.001), math.ceil((p.compras[item] or 0) - 0.001)
+            local preco = p.c.precos[k]
+            local aVenda = D.itens[item] and D.itens[item].q
+            if compra > 0 and not p.c.doNpc[k] and aVenda and compra > aVenda then
+              dica:AddLine("Só há " .. aVenda .. " " .. nomeDoItem(item) .. " à venda: comprar " .. compra .. " vai custar mais que o estimado.", 1, 0.5, 0.25, true)
+            end
+            dica:AddDoubleLine(usa .. " " .. nomeDoItem(item) .. (compra < usa and (" (tem " .. (usa - compra) .. ")") or ""),
+              compra == 0 and "guardado" or (preco and (moeda(math.floor(compra * preco + 0.5)) .. (p.c.doNpc[k] and " no NPC" or "")) or "sem preço"),
+              1, 1, 1, 1, 1, 1)
+          end
+          dica:AddLine(" ")
+          if p.c.sei then dica:AddLine("Receita: este personagem já sabe.", 0.25, 1, 0.25, true)
+          elseif not r.r then
+            dica:AddLine("Receita: sem item que a ensine nos dados; em geral é do instrutor." .. (r.e and (" Nível de aprender estimado em " .. r.e .. ": o jogo não publica esse número.") or ""), 1, 1, 1, true)
+          else
+            local i = D.itens[r.r]
+            dica:AddLine("Receita: " .. nomeDoItem(r.r) .. (r.q and (" (exige " .. r.q .. ")") or (r.e and (" (exige por volta de " .. r.e .. ")") or "")), 1, 1, 1, true)
+            if i and i.o then dica:AddLine("Onde: " .. i.o, 0.6, 0.8, 1, true) else dica:AddLine("Onde: origem desconhecida nos dados.", 0.6, 0.6, 0.6, true) end
+            if p.receita then dica:AddLine("No leilão agora por " .. moeda(p.receita) .. " (somado ao custo).", 0.6, 0.6, 0.6, true)
+            elseif r.v then dica:AddLine("O preço do vendedor não está nos dados e não entra no custo.", 0.6, 0.6, 0.6, true) end
+          end
+          if p.volta and p.volta > 0 then dica:AddLine("Vendendo o que fabricar volta até " .. moeda(p.volta) .. " (no máximo um dia de vendas).", 0.6, 0.6, 0.6, true) end
+        end}
+    end
+  end
+  for item, quanto in pairs(somadas) do comprasDoGuia[#comprasDoGuia + 1] = {id = item, nome = nomeDoItem(item), q = math.ceil(quanto - 0.001)} end
+  table.sort(comprasDoGuia, function(a, b) return a.nome < b.nome end)
+  local cabecalho = emDestaque .. " → " .. teto .. "  ·  " .. B(moeda(math.floor(c.total + 0.5))) .. " a comprar"
+    .. "\n" .. (onde ~= "" and (onde .. " ") or "")
+    .. (c.semPreco > 0 and ("Fora " .. c.semPreco .. " pontos sem material à venda. ") or "") .. "O caminho mais barato, ponto a ponto."
+    .. (c.volta > 0 and (" Revendendo, volta até " .. moeda(c.volta) .. ".") or "")
+    .. ((limite and limite < teto) and (" Seu limite atual é " .. limite .. ": treine o grau seguinte no instrutor.") or "")
+    .. " O que você tem guardado é descontado. Clique num passo para mandar só ele ao Auctionator."
+  return cabecalho, linhas
+end
+
+-- Materiais de um passo (o escolhido) ou do caminho inteiro, só o que precisa ser comprado.
+local function comprasDoPasso(p)
+  local termos = {}
+  for item, quanto in pairs(p.compras) do termos[#termos + 1] = {nome = nomeDoItem(item), q = math.ceil(quanto - 0.001)} end
+  if p.receita then termos[#termos + 1] = {nome = nomeDoItem(p.c.r.r), q = 1} end
+  table.sort(termos, function(a, b) return a.nome < b.nome end)
+  return termos
+end
+
+-- ---- O que o Merchant's Favor compra ----
+-- Os preços em Favor não estão em base nenhuma: o addon os lê do próprio vendedor, na primeira vez que a
+-- pessoa o abre, e guarda em GoblinomicsOpcoes.favor[item] = {n = nome, c = custo, v = vendedor, p = cobre}.
+
+local MOEDA_DO_FAVOR = 3402
+
+-- Saldo e nome da moeda; nil se o jogo não informa.
+local function favorQueTenho()
+  if C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo then
+    local ok, info = pcall(C_CurrencyInfo.GetCurrencyInfo, MOEDA_DO_FAVOR)
+    if ok and type(info) == "table" and type(info.quantity) == "number" then return info.quantity, info.name end
+  end
+  if GetCurrencyInfo then
+    local ok, comoSeChama, quanto = pcall(GetCurrencyInfo, MOEDA_DO_FAVOR)
+    if ok and type(quanto) == "number" then return quanto, comoSeChama end
+  end
+  return nil
+end
+
+-- Com o vendedor aberto: guarda o que ele cobra em Merchant's Favor. Devolve quantos itens novos leu.
+local function lerPrecosEmFavor()
+  if not GetMerchantNumItems or not GetMerchantItemLink or not GetMerchantItemCostInfo or not GetMerchantItemCostItem then return 0 end
+  if type(GoblinomicsOpcoes) ~= "table" then return 0 end
+  local _, comoSeChama = favorQueTenho()
+  local vendedor = UnitName and UnitName("npc") or nil
+  local novos = 0
+  -- Para diagnóstico: o que este vendedor mostrou (itens, quantos sem link ainda, em que moedas cobra).
+  local visto = {itens = GetMerchantNumItems(), semLink = 0, comCusto = 0, emFavor = 0, moedas = {}, q = time and time() or nil}
+  for k = 1, GetMerchantNumItems() do
+    local link = GetMerchantItemLink(k)
+    local id = link and tonumber(string.match(link, "item:(%d+)"))
+    if not id then visto.semLink = visto.semLink + 1 end
+    local quantos = id and GetMerchantItemCostInfo(k) or 0
+    if type(quantos) == "number" and quantos > 0 then visto.comCusto = visto.comCusto + 1 end
+    for c = 1, (type(quantos) == "number" and quantos or 0) do
+      local _, valor, linkDoCusto, nomeDoCusto = GetMerchantItemCostItem(k, c)
+      visto.moedas[tostring(nomeDoCusto or (linkDoCusto and string.match(linkDoCusto, "%[(.-)%]")) or "?")] = true
+      local emFavor = (type(linkDoCusto) == "string" and string.find(linkDoCusto, "currency:" .. MOEDA_DO_FAVOR .. "%D") ~= nil)
+        or (comoSeChama ~= nil and nomeDoCusto == comoSeChama) or nomeDoCusto == "Merchant's Favor"
+      if emFavor and type(valor) == "number" and valor > 0 then
+        visto.emFavor = visto.emFavor + 1
+        GoblinomicsOpcoes.favor = GoblinomicsOpcoes.favor or {}
+        if not GoblinomicsOpcoes.favor[id] then novos = novos + 1 end
+        local cobre = G.precoEmCobreNoVendedor and G.precoEmCobreNoVendedor(k) or nil
+        GoblinomicsOpcoes.favor[id] = {n = string.match(link, "%[(.-)%]"), c = valor, v = vendedor, p = (cobre and cobre > 0) and cobre or nil,
+          q = time and time() or nil}
+      end
+    end
+  end
+  -- Só guarda o diagnóstico de vendedor que cobra em alguma moeda (os comuns, só em ouro, não interessam).
+  if vendedor and (visto.comCusto > 0 or visto.semLink > 0) then
+    local nomes = {}
+    for nomeDaMoeda in pairs(visto.moedas) do nomes[#nomes + 1] = nomeDaMoeda end
+    table.sort(nomes)
+    visto.moedas = table.concat(nomes, ", ")
+    GoblinomicsOpcoes.vendedoresVistos = GoblinomicsOpcoes.vendedoresVistos or {}
+    GoblinomicsOpcoes.vendedoresVistos[vendedor] = visto
+  end
+  return novos, visto.semLink
+end
+G.lerPrecosEmFavor = lerPrecosEmFavor
+
+-- O personagem tem a profissão? Vale também para as que o Guia não cobre (Encantamento, por exemplo).
+local ID_DA_PROFISSAO = {Alchemy = 171, Blacksmithing = 164, Cooking = 185, Enchanting = 333, Engineering = 202,
+  ["First Aid"] = 129, Fishing = 356, Leatherworking = 165, Tailoring = 197}
+
+local function tenhoAProfissao(emIngles)
+  local id = ID_DA_PROFISSAO[emIngles]
+  if not id then return false end
+  if D.guia and D.guia[id] then return minhaHabilidade(id) ~= nil end
+  return habilidadeNoJogo(id, emIngles) ~= nil
+end
+
+-- O jogo diz na dica do item de receita quando o personagem já a aprendeu ("Already known"). Uma dica escondida
+-- lê essa linha; o resultado vale por um minuto. Devolve true, false ou nil (o jogo ainda não tem o item à mão).
+local varredura, jaSei = nil, {}
+
+local function seiPeloJogo(idDaReceita)
+  local guardado = jaSei[idDaReceita]
+  if guardado and relogio() - guardado.t < 60 then return guardado.v end
+  local marca = ITEM_SPELL_KNOWN
+  if not marca or not idDaReceita then return nil end
+  if varredura == nil then
+    local ok, dica = pcall(CreateFrame, "GameTooltip", "GoblinomicsVarredura", nil, "GameTooltipTemplate")
+    varredura = (ok and dica) or false
+  end
+  if not varredura then return nil end
+  local resposta
+  pcall(function()
+    varredura:SetOwner(UIParent or WorldFrame, "ANCHOR_NONE")
+    varredura:ClearLines()
+    varredura:SetHyperlink("item:" .. idDaReceita)
+    local linhas = varredura:NumLines() or 0
+    if linhas > 0 then
+      resposta = false
+      for n = 1, linhas do
+        local campo = _G["GoblinomicsVarreduraTextLeft" .. n]
+        if campo and campo:GetText() == marca then resposta = true end
+      end
+    end
+    varredura:Hide()
+  end)
+  if resposta ~= nil then jaSei[idDaReceita] = {v = resposta, t = relogio()} end
+  return resposta
+end
+G.seiPeloJogo = seiPeloJogo
+
+-- Reputação com a facção do Favor que o vendedor exige (só a lista publicada sabe; o jogo não informa ao addon).
+local REPUTACAO = {"Amistoso", "Honrado", "Reverenciado", "Exaltado"}
+
+local function linhasDasRecompensas()
+  linhasDasCaixas(false)   -- só para saber quanto Favor as caixas guardadas rendem
+  local saldo = favorQueTenho()
+  local depois = (saldo or 0) + favorDasCaixas
+  local linhas = {}
+  -- A lista publicada (D.favor, lida no jogo por quem a enviou) e, por cima, o que este jogador leu nos vendedores.
+  local precos, proprios = {}, 0
+  for id, r in pairs(D.favor or {}) do
+    if type(id) == "number" and type(r) == "table" then precos[id] = r end
+  end
+  for id, r in pairs((type(GoblinomicsOpcoes) == "table" and GoblinomicsOpcoes.favor) or {}) do
+    if type(r) == "table" and r.c then precos[id] = r; proprios = proprios + 1 end
+  end
+  local publicada = D.favor and D.favor.d
+  -- A profissão vem da lista publicada; uma leitura própria sem ela herda a do mesmo vendedor.
+  local doVendedor = {}
+  for _, r in pairs(D.favor or {}) do
+    if type(r) == "table" and r.f and r.v then doVendedor[r.v] = r.f end
+  end
+  local ficha = minhaFicha()
+  for id, r in pairs(precos) do
+    local cor = (saldo and r.c <= saldo) and VERDE or (r.c <= depois and saldo and OURO or CINZA)
+    -- O que a receita ensina (da lista publicada) dá o lucro de fabricar e as vendas por dia do item feito.
+    local pub = D.favor and type(D.favor[id]) == "table" and D.favor[id] or nil
+    local feito, receita = r.e or (pub and pub.e), r.r or (pub and pub.r)
+    local f = feito and D.itens[feito]
+    local lucro, porDia = f and f.l, f and f.d
+    -- Já sabe: o que o jogo diz agora, ou, sem resposta dele, a última leitura da Blizzard.
+    local sei = G.seiPeloJogo(id) == true
+      or (receita and ficha and type(ficha.r) == "string" and string.find(ficha.r, "|" .. receita .. "|", 1, true) ~= nil) or false
+    local dir
+    if sei then
+      dir = CINZA .. "você já sabe|r"
+    elseif lucro and porDia then
+      dir = (lucro > 0 and (VERDE .. "+" .. moeda(lucro)) or ("|cffff6060-" .. moeda(-lucro))) .. "|r" .. CINZA .. " × ~" .. numero(porDia, true) .. "/dia|r"
+    elseif feito then
+      dir = CINZA .. "sem preço no leilão|r"
+    else
+      dir = CINZA .. (r.v or "") .. "|r"
+    end
+    linhas[#linhas + 1] = {id = id, custo = r.c, nome = r.n or nome(id), vendedor = r.v, sei = sei,
+      k = {nil, r.c, (lucro and porDia) and lucro * porDia or -1e12},
+      rende = (lucro and porDia and lucro > 0 and not sei) and lucro * porDia or nil,
+      profissao = r.f or (pub and pub.f) or doVendedor[r.v or ""] or "Outros",
+      esq = r.n or nome(id),
+      doGuia = (not r.q and r.g) and true or false,
+      -- A dica mostra o item que a receita ensina (com os preços dele), e embaixo de qual receita se trata.
+      dica = feito and function(dica)
+        local ok = pcall(dica.SetHyperlink, dica, "item:" .. feito)
+        if not ok then dica:AddLine(nome(feito)) end
+        dica:AddLine(" ")
+        dica:AddLine("Ensinado por: " .. (r.n or nome(id)), 1, 0.82, 0, true)
+        dica:AddLine(r.c .. " Merchant's Favor" .. ((REPUTACAO[r.rep or (pub and pub.rep) or 0]) and (" · exige " .. REPUTACAO[r.rep or (pub and pub.rep)]) or "")
+          .. (r.v and (" · " .. r.v) or ""), 1, 1, 1, true)
+      end or nil,
+      meio = cor .. r.c .. " Favor|r" .. (r.p and (CINZA .. " + |r" .. moeda(r.p)) or "")
+        .. ((REPUTACAO[r.rep or (pub and pub.rep) or 0]) and (CINZA .. " · " .. REPUTACAO[r.rep or (pub and pub.rep)] .. "|r") or ""),
+      dir = dir}
+  end
+  -- Uma seção por profissão: primeiro as que este personagem tem, depois as outras, em ordem alfabética.
+  local minhas, total = {}, #linhas
+  for _, l in ipairs(linhas) do
+    if minhas[l.profissao] == nil then minhas[l.profissao] = tenhoAProfissao(l.profissao) end
+  end
+  -- O filtro do rodapé: só as profissões deste personagem.
+  if opcoes.favorSoMinhas then
+    local filtradas = {}
+    for _, l in ipairs(linhas) do
+      if minhas[l.profissao] then filtradas[#filtradas + 1] = l end
+    end
+    linhas = filtradas
+  end
+  table.sort(linhas, function(a, b)
+    if a.profissao ~= b.profissao then
+      local ma, mb = minhas[a.profissao] and 0 or 1, minhas[b.profissao] and 0 or 1
+      if ma ~= mb then return ma < mb end
+      -- "Outros" por último.
+      if (a.profissao == "Outros") ~= (b.profissao == "Outros") then return b.profissao == "Outros" end
+      return a.profissao < b.profissao
+    end
+    if a.custo ~= b.custo then return a.custo < b.custo end
+    return a.nome < b.nome
+  end)
+  local quantos, vendedorDa = {}, {}
+  for _, l in ipairs(linhas) do
+    quantos[l.profissao] = (quantos[l.profissao] or 0) + 1
+    -- O vendedor entra no título quando a seção inteira é de um só.
+    if vendedorDa[l.profissao] == nil then vendedorDa[l.profissao] = l.vendedor or false
+    elseif vendedorDa[l.profissao] ~= l.vendedor then vendedorDa[l.profissao] = false end
+  end
+  -- Seção em que nada foi lido no jogo ainda: os preços vêm do guia.
+  local soDoGuia = {}
+  for _, l in ipairs(linhas) do
+    if soDoGuia[l.profissao] == nil then soDoGuia[l.profissao] = true end
+    if not l.doGuia then soDoGuia[l.profissao] = false end
+  end
+  local comTitulos, atual = {}, nil
+  for _, l in ipairs(linhas) do
+    if l.profissao ~= atual then
+      atual = l.profissao
+      comTitulos[#comTitulos + 1] = {titulo = atual .. (minhas[atual] and " (sua profissão)" or "")
+        .. (vendedorDa[atual] and ("  ·  " .. vendedorDa[atual]) or "") .. "  ·  " .. quantos[atual] .. (quantos[atual] == 1 and " item" or " itens")
+        .. (soDoGuia[atual] and (CINZA .. "  ·  preços do guia, não lidos no jogo|r") or "")}
+    end
+    comTitulos[#comTitulos + 1] = l
+  end
+  local semTitulos = #linhas
+  if opcoes.favorPorLucro then
+    -- Uma lista só: o que mais rende por dia primeiro (lucro de uma fabricação × vendas por dia do item);
+    -- depois o que não tem preço no leilão e, por último, o que o personagem já sabe.
+    table.sort(linhas, function(a, b)
+      if a.sei ~= b.sei then return b.sei end
+      if (a.rende or -1) ~= (b.rende or -1) then return (a.rende or -1) > (b.rende or -1) end
+      if a.custo ~= b.custo then return a.custo < b.custo end
+      return a.nome < b.nome
+    end)
+  else
+    linhas = comTitulos
+  end
+  local cabecalho = (saldo and (B(saldo) .. " Favor" .. (favorDasCaixas > 0 and ("  ·  com as caixas, " .. B(depois)) or ""))
+      or "Saldo de Merchant's Favor não lido")
+    .. "  ·  " .. (opcoes.favorSoMinhas and "só suas profissões" or "todas as profissões")
+    .. "  ·  " .. (opcoes.favorPorLucro and "pelo que mais rende" or "por profissão") .. "\n"
+  if semTitulos == 0 and total > 0 then
+    return cabecalho .. "Nenhuma recompensa da lista é das profissões deste personagem. O botão \"Todas as profissões\" mostra a lista inteira.", {}
+  end
+  if semTitulos == 0 then
+    return cabecalho .. "Ainda não li nenhum preço em Favor: abra uma vez o vendedor que aceita Merchant's Favor e a lista dele aparece aqui."
+      .. " O jogo só mostra esses preços com o vendedor aberto.", {}
+  end
+  return cabecalho .. VERDE .. "Verde|r: dá agora. " .. OURO .. "Dourado|r: dá entregando as caixas."
+    .. (opcoes.favorPorLucro and " Ordem: lucro de uma fabricação × vendas por dia do item que a receita ensina; é estimativa." or "")
+    .. " A palavra depois do preço (Amistoso, Honrado) é a reputação que o vendedor exige."
+    .. (publicada and (" Lista lida no jogo em " .. publicada .. "; a reputação exigida e as seções marcadas como do guia vêm de um guia. O que você ler abrindo um vendedor vale por cima.")
+      or " Lista lida dos vendedores que você já abriu; abra outro para acrescentar os dele."), linhas
+end
+
+local function linhaDeReceita(r)
+  return {id = r.id, esq = nome(r.id), meio = VERDE .. "+" .. moeda(r.i.l) .. "|r",
+    dir = CINZA .. r.f.p .. " · ~" .. numero(r.i.d, true) .. "/dia|r", receita = r,
+    k = {nil, r.i.l, r.i.d}, busca = r.f.q}
+end
+
+local function linhaDeOferta(id)
+  local i = D.itens[id]
+  if not i or not i.m or not i.h then return nil end
+  local pct = math.floor((i.m - i.h) / i.h * 100 + 0.5)
+  return {id = id, esq = nome(id), meio = moeda(i.m) .. VERDE .. " (" .. pct .. "%)|r",
+    dir = CINZA .. "média " .. moeda(i.h) .. CINZA .. " · ~" .. numero(i.d or 0, true) .. "/dia|r",
+    k = {nil, i.m, i.d or 0}}
+end
+
+local function linhaDeMapa(m, posicao, aqui)
+  -- Até três nomes, enquanto couberem na coluna; o resto vira "+N".
+  local nomes, letras = {}, 0
+  for k = 1, math.min(3, #m.itens) do
+    local n = nome(m.itens[k].id)
+    if k > 1 and letras + #n > 30 then break end
+    nomes[#nomes + 1] = n
+    letras = letras + #n + 2
+  end
+  local marca = aqui and (VERDE .. "> ") or (CINZA .. posicao .. ". |r")
+  return {k = {m.z, m.media, nil}, esq = marca .. (aqui and "" or BRANCO) .. m.z .. "|r" .. (m.nv ~= "" and (CINZA .. " " .. m.nv .. "|r") or ""),
+    meio = moeda(m.media), dir = CINZA .. table.concat(nomes, ", ") .. (#m.itens > #nomes and (" +" .. (#m.itens - #nomes)) or "") .. "|r",
+    dica = function(dica)
+      dica:AddLine(m.z)
+      for _, item in ipairs(m.itens) do dica:AddDoubleLine(nome(item.id), moeda(item.valor), 1, 1, 1, 1, 1, 1) end
+      dica:AddLine("Valor por unidade, sem a taxa do leilão.", 0.6, 0.6, 0.6, true)
+    end}
+end
+
+local function mapasComAqui(tipo)
+  local lista, a, b = mapas(tipo), zonaAtual()
+  local linhas = {}
+  for posicao, m in ipairs(lista) do
+    local aqui = m.z == a or m.z == b
+    local linha = linhaDeMapa(m, posicao, aqui)
+    -- O mapa em que a pessoa está sobe para o topo.
+    if aqui then table.insert(linhas, 1, linha) else linhas[#linhas + 1] = linha end
+  end
+  return linhas
+end
+
+-- Couros e peixes: só o valor. Do mais caro para o mais barato; sem anúncio vai para o fim.
+local function linhasDeValor(ids)
+  local linhas = {}
+  for _, id in ipairs(ids or {}) do
+    local i = D.itens[id]
+    local preco = i and i.m
+    linhas[#linhas + 1] = {id = id, preco = preco or -1, esq = nome(id), k = {nil, preco or -1, (i and i.d) or 0},
+      meio = preco and moeda(math.floor(preco * (1 - TAXA) + 0.5)) or (CINZA .. "sem anúncio|r"),
+      dir = CINZA .. ((i and i.h) and ("média " .. moeda(i.h) .. CINZA .. " · ") or "")
+        .. ((i and i.d) and ("~" .. numero(i.d, true) .. "/dia") or "sem venda vista") .. "|r"}
+  end
+  table.sort(linhas, function(a, b)
+    if a.preco ~= b.preco then return a.preco > b.preco end
+    return a.id < b.id
+  end)
+  return linhas
+end
+
+-- A aba Coleta passa por ervas, minérios, couros e peixes.
+local TIPOS_DE_COLETA = {"e", "m", "c", "p"}
+local NOME_DO_TIPO = {e = "ervas", m = "minérios", c = "couros", p = "peixes"}
+-- "r" (rotas do addon Routes) só entra na roda quando o Routes e o GatherMate2 estão carregados.
+NOME_DO_TIPO.r = "rotas"
+NOME_DO_TIPO.s = "sugestões de rota"
+local function proximoTipoDeColeta()
+  local tipos = {}
+  for _, t in ipairs(TIPOS_DE_COLETA) do tipos[#tipos + 1] = t end
+  if G.rotasDisponiveis and G.rotasDisponiveis() then tipos[#tipos + 1] = "r" end
+  if G.sugestoesDisponiveis and G.sugestoesDisponiveis() then tipos[#tipos + 1] = "s" end
+  for k, t in ipairs(tipos) do
+    if t == opcoes.tipoDeColeta then return tipos[k % #tipos + 1] end
+  end
+  return "e"
+end
+
+-- ---- Guia rápido ----
+-- Texto curto de uso, aberto pelo botão "Guia" do título. Uma frase por linha: a lista não quebra texto.
+local FAVORITOS_NO_RESUMO = 5
+local AJUDA = {
+  {"Começando",
+    "Moeda no minimapa: clique abre esta janela; clique direito recarrega; arrastar muda de lugar.",
+    "Os preços chegam sozinhos a cada hora, mas o jogo só os lê ao entrar ou ao recarregar.",
+    "Passe o mouse em qualquer item do jogo: preço, média, vendas e lucro aparecem na dica."},
+  {"Favoritos",
+    "Passe o mouse numa linha e clique na estrela, ou clique direito na linha.",
+    "Os favoritos ficam no alto do Resumo, com a mudança de preço desde a última visita.",
+    "O Resumo mostra 5; o botão do rodapé mostra todos."},
+  {"As abas",
+    "Leilão: busca nos preços publicados, com filtros; manda o item escolhido ao Auctionator.",
+    "Ofertas: o que está bem abaixo da média de 7 dias e tem saída.",
+    "Profissões: receitas com lucro agora; o botão do rodapé mostra só as que você sabe.",
+    "Carteira: botão no rodapé do Resumo; anota compras e vendas do leilão ao recolher o correio.",
+    "Lista de compras: em Profissões, \"Pôr a escolhida na lista\" e depois \"Ver lista\" somam os materiais.",
+    "Guia: o caminho mais barato para subir uma profissão, contando o que você já tem.",
+    "Caixas: o enchimento mais barato das Waylaid Crates que você tem.",
+    "Favor: o que o Merchant's Favor compra, por profissão; filtra pelas suas e ordena pelo que mais rende.",
+    "Coleta: os mapas com o material mais valioso; o botão troca entre ervas, minérios, couros e peixes.",
+    "Com os addons Routes e GatherMate2, a Coleta mostra também o valor de uma volta em cada rota salva,",
+    "e sugere, por mapa, o que colher agora (ervas ou minérios, conforme a profissão); um botão cria a rota no Routes.",
+    "O botão \"Ajustes das rotas\" mostra e muda: evitar inimigos, unidades por nó, montaria e renascimento.",
+    "Botão Opções, no alto: avisos, aparência da janela e a troca de favoritos com o site."},
+  {"Bom saber",
+    "Clicar numa linha escolhe o item; os botões do rodapé agem sobre o escolhido.",
+    "Clicar no título de uma coluna ordena por ela; de novo, inverte; a terceira vez desfaz.",
+    "Caixa \"filtrar por nome\", no alto à direita: mostra só as linhas que têm o texto digitado.",
+    "Texto de cima cortado? Passe o mouse nele para ler inteiro.",
+    "Canto de baixo, à direita: arraste para mudar o tamanho da janela; clique direito volta ao normal.",
+    "Os preços são da casa de leilões da Horda, ruleset Normal, e as contas são estimativas.",
+    "O addon só lê dados: não compra, não anuncia e não envia nada.",
+    "Site, com o guia completo: gabrielbadolato.github.io/goblinomics"},
+}
+
+local function linhasDaAjuda()
+  local linhas = {}
+  for _, secao in ipairs(AJUDA) do
+    linhas[#linhas + 1] = {titulo = secao[1]}
+    for k = 2, #secao do linhas[#linhas + 1] = {esq = secao[k]} end
+  end
+  return linhas
+end
+
+-- ---- Carteira ----
+-- O que foi comprado no leilão e ainda não foi vendido, e as vendas já feitas, como a Carteira do site.
+-- A anotação é automática e vem do correio do leilão: a carta "Auction won" traz o item e quanto foi pago, a
+-- "Auction successful" traz por quanto vendeu e a taxa. Vale o momento em que a carta é recolhida.
+--   GoblinomicsOpcoes.carteira = {{id, q, pago (por unidade), t}, ...}
+--   GoblinomicsOpcoes.vendidos = {{id, q, pago (por unidade, ou nil se a compra não foi vista), vendi (por unidade, sem a taxa), t}, ...}
+local VENDAS_GUARDADAS = 200
+
+local function aCarteira()
+  if type(GoblinomicsOpcoes) ~= "table" then return {}, {} end
+  if type(GoblinomicsOpcoes.carteira) ~= "table" then GoblinomicsOpcoes.carteira = {} end
+  if type(GoblinomicsOpcoes.vendidos) ~= "table" then GoblinomicsOpcoes.vendidos = {} end
+  return GoblinomicsOpcoes.carteira, GoblinomicsOpcoes.vendidos
+end
+
+-- A carta de venda só traz o nome do item: o número vem dos nomes que o addon conhece.
+local idsPorNome
+local function idDoNome(procurado)
+  if not procurado then return nil end
+  if not idsPorNome then
+    idsPorNome = {}
+    for id, n in pairs(D.nomes or {}) do idsPorNome[n] = id end
+    for id, c in pairs(D.cat or {}) do if c[1] then idsPorNome[c[1]] = id end end
+  end
+  return idsPorNome[procurado]
+end
+
+local function registrarCompra(id, quantos, total)
+  if not id or not quantos or quantos < 1 or not total or total <= 0 then return false end
+  local carteira = aCarteira()
+  local pago = math.floor(total / quantos + 0.5)
+  for _, c in ipairs(carteira) do
+    if c.id == id and c.pago == pago then c.q = c.q + quantos; return true end
+  end
+  carteira[#carteira + 1] = {id = id, q = quantos, pago = pago, t = agora()}
+  return true
+end
+
+-- A venda sai das compras mais antigas do mesmo item; o que não tinha compra anotada fica sem custo.
+local function registrarVenda(id, quantos, liquido)
+  if not id or not quantos or quantos < 1 or not liquido then return false end
+  local carteira, vendidos = aCarteira()
+  local vendi, resta = math.floor(liquido / quantos + 0.5), quantos
+  local k = 1
+  while resta > 0 and k <= #carteira do
+    local c = carteira[k]
+    if c.id == id then
+      local usa = math.min(resta, c.q)
+      vendidos[#vendidos + 1] = {id = id, q = usa, pago = c.pago, vendi = vendi, t = agora()}
+      c.q, resta = c.q - usa, resta - usa
+      if c.q <= 0 then table.remove(carteira, k) else k = k + 1 end
+    else
+      k = k + 1
+    end
+  end
+  if resta > 0 then vendidos[#vendidos + 1] = {id = id, q = resta, vendi = vendi, t = agora()} end
+  while #vendidos > VENDAS_GUARDADAS do table.remove(vendidos, 1) end
+  return true
+end
+
+-- O correio: a cada atualização, uma "foto" das cartas do leilão que ainda têm o que recolher. Quando o jogador
+-- (ou outro addon) recolhe a carta de um índice, a anotação usa a foto, tirada antes de a carta sumir.
+local correio = {}
+
+local function fotografarCorreio()
+  correio = {}
+  if not GetInboxNumItems or not GetInboxInvoiceInfo or not GetInboxHeaderInfo then return end
+  local okN, cartas = pcall(GetInboxNumItems)
+  if not okN or type(cartas) ~= "number" then return end
+  for i = 1, cartas do
+    local ok, tipo, nomeDoItem, _, lance, _, _, taxa = pcall(GetInboxInvoiceInfo, i)
+    if ok and (tipo == "buyer" or tipo == "seller") and type(lance) == "number" then
+      local _, _, _, assunto, dinheiro, _, _, anexos = GetInboxHeaderInfo(i)
+      local id, quantos
+      if tipo == "buyer" then
+        if GetInboxItem then
+          local _, idDoAnexo, _, qtd = GetInboxItem(i, 1)
+          if type(idDoAnexo) == "number" then id = idDoAnexo end
+          if type(qtd) == "number" and qtd > 0 then quantos = qtd end
+        end
+        if not id and GetInboxItemLink then
+          local link = GetInboxItemLink(i, 1)
+          id = link and tonumber(string.match(link, "item:(%d+)"))
+        end
+      else
+        -- "Auction successful: Nome (5)": a quantidade vem entre parênteses quando é mais de um.
+        quantos = tonumber(string.match(assunto or "", "%((%d+)%)%s*$"))
+      end
+      correio[i] = {tipo = tipo, id = id or idDoNome(nomeDoItem), q = quantos or 1, lance = lance, taxa = type(taxa) == "number" and taxa or 0,
+        vale = (tipo == "seller" and type(dinheiro) == "number" and dinheiro > 0) or (tipo == "buyer" and anexos ~= nil and anexos ~= 0 and anexos ~= false)}
+    end
+  end
+end
+
+local function aoPegarDoCorreio(indice)
+  local c = correio[indice]
+  if not c or not c.vale or c.contado then return end
+  c.contado = true
+  local ok
+  if c.tipo == "buyer" then ok = registrarCompra(c.id, c.q, c.lance) else ok = registrarVenda(c.id, c.q, c.lance - c.taxa) end
+  if ok and janela and janela:IsShown() and abaAtual == "carteira" and G.remontarJanela then G.remontarJanela() end
+end
+G.fotografarCorreio, G.aoPegarDoCorreio = fotografarCorreio, aoPegarDoCorreio
+
+if hooksecurefunc then
+  for _, funcao in ipairs({"TakeInboxMoney", "TakeInboxItem", "AutoLootMailItem"}) do
+    if _G[funcao] then pcall(hooksecurefunc, funcao, function(indice) pcall(aoPegarDoCorreio, indice) end) end
+  end
+end
+do
+  local doCorreio = CreateFrame("Frame")
+  pcall(doCorreio.RegisterEvent, doCorreio, "MAIL_SHOW")
+  pcall(doCorreio.RegisterEvent, doCorreio, "MAIL_INBOX_UPDATE")
+  doCorreio:SetScript("OnEvent", function() pcall(fotografarCorreio) end)
+end
+
+-- pago, vale agora (sem a taxa), lucro realizado e quantos itens diferentes há em carteira.
+local function totaisDaCarteira()
+  local carteira, vendidos = aCarteira()
+  local pago, vale, realizado = 0, 0, 0
+  for _, c in ipairs(carteira) do
+    pago = pago + c.pago * c.q
+    local i = D.itens[c.id]
+    if i and i.m then vale = vale + math.floor(i.m * (1 - TAXA) + 0.5) * c.q end
+  end
+  for _, v in ipairs(vendidos) do
+    if v.pago then realizado = realizado + (v.vendi - v.pago) * v.q end
+  end
+  return pago, vale, realizado, #carteira
+end
+
+local function comSinal(cobre)
+  return (cobre >= 0 and (VERDE .. "+" .. moeda(cobre)) or ("|cffff6060-" .. moeda(-cobre))) .. "|r"
+end
+
+local function linhasDaCarteira()
+  local carteira, vendidos = aCarteira()
+  local pago, vale, realizado = totaisDaCarteira()
+  local linhas = {}
+  if #carteira > 0 then linhas[#linhas + 1] = {titulo = "Em carteira"} end
+  for k, c in ipairs(carteira) do
+    local i = D.itens[c.id]
+    local liquido = i and i.m and math.floor(i.m * (1 - TAXA) + 0.5)
+    linhas[#linhas + 1] = {id = c.id, compra = k, k = {nome(c.id), c.pago, liquido and (liquido - c.pago) * c.q or -1e12},
+      esq = OURO .. c.q .. "x |r" .. nome(c.id), meio = moeda(c.pago),
+      dir = liquido and (CINZA .. "agora " .. moeda(i.m) .. CINZA .. " · se vender: |r" .. comSinal((liquido - c.pago) * c.q)) or (CINZA .. "sem anúncio agora|r")}
+  end
+  if #vendidos > 0 then linhas[#linhas + 1] = {titulo = "Vendas realizadas (as mais recentes primeiro)"} end
+  for k = #vendidos, 1, -1 do
+    local v = vendidos[k]
+    linhas[#linhas + 1] = {id = v.id, venda = k, k = {nome(v.id), v.vendi, v.pago and (v.vendi - v.pago) * v.q or -1e12},
+      esq = OURO .. v.q .. "x |r" .. nome(v.id), meio = moeda(v.vendi),
+      dir = v.pago and (CINZA .. "pagou " .. moeda(v.pago) .. CINZA .. " · lucro |r" .. comSinal((v.vendi - v.pago) * v.q)) or (CINZA .. "compra não anotada|r")}
+  end
+  local destaque = B(#carteira) .. (#carteira == 1 and " compra" or " compras") .. " em carteira  ·  pago " .. B(redonda(pago))
+    .. "  ·  vale " .. B(redonda(vale)) .. "  ·  realizado "
+    .. ((realizado >= 0 and (VERDE .. "+" .. redonda(realizado)) or ("|cffff6060-" .. redonda(-realizado))) .. "|r")
+  if #linhas == 0 then
+    return "Carteira vazia\nAs compras e vendas do leilão são anotadas sozinhas quando você recolhe as cartas do leilão no correio.", {}
+  end
+  return destaque .. "\nAnotado ao recolher as cartas do leilão no correio. \"Vale\" e \"se vender\" já descontam a taxa de 5%. "
+    .. "Comprou para usar, não para revender? Clique na linha e em \"Tirar a escolhida\".", linhas
+end
+
+-- O Lua aceita no máximo 200 variáveis locais por arquivo: o que é das rotas vive dentro deste bloco, e só o
+-- que as abas usam sai por esta tabela.
+local Rotas = {}
+do
+-- ---- Rotas de coleta (integração opcional com os addons Routes e GatherMate2) ----
+-- O Routes guarda cada rota em Routes.db.global.routes[mapa][nome]: route = as paradas (uma coordenada por parada),
+-- metadata = os nós de cada parada quando a rota foi agrupada (clusterizada), length = o tamanho em jardas, a unidade
+-- do jogo (aqui convertida: na tela vai sempre em metros e quilômetros). A rota não diz que
+-- erva é cada nó: isso está no GatherMate2 (gmdbs[tipo][mapa][local] = nó), e as duas coordenadas se casam por
+-- Routes:getID(GatherMate2:DecodeLoc(local)), que é como o próprio Routes monta a rota (Plugins/GatherMate2.lua).
+-- Sem os dois addons, nada daqui aparece e o resto do Goblinomics segue igual.
+local RENDIMENTOS = {1, 1.5, 2, 2.5, 3}
+local METROS_POR_JARDA = 0.9144
+-- Nós raros: dão uma unidade só e quase nunca estão nascidos. Contá-los pelo teto distorce a comparação entre
+-- rotas (30 nós de Black Lotus valem mais que o resto de uma rota inteira), então ficam fora do ranking e
+-- aparecem à parte.
+local RAROS = {["Black Lotus"] = true}
+-- Para o tempo de uma volta: velocidade a pé de 7 jardas por segundo (6,4 m/s), mais o bônus da montaria; e o
+-- tempo gasto em cada nó (desmontar, colher, saquear, montar de novo).
+local METROS_POR_SEGUNDO_A_PE = 7 * METROS_POR_JARDA
+local SEGUNDOS_POR_NO = 6
+
+-- Distância para a tela, no sistema métrico: "850 m" ou "25,7 km".
+local function distancia(metros)
+  if metros < 1000 then return numero(math.floor(metros + 0.5)) .. " m" end
+  return numero(math.floor(metros / 100 + 0.5) / 10, true) .. " km"
+end
+
+local function duracao(segundos)
+  local minutos = math.floor(segundos / 60 + 0.5)
+  if minutos < 60 then return minutos .. " min" end
+  return math.floor(minutos / 60) .. " h " .. string.format("%02d", minutos % 60) .. " min"
+end
+
+-- O item que um nó dá. Erva: o nó tem o nome do item. Mineração: o veio dá o minério do metal
+-- ("Rich Thorium Vein" → "Thorium Ore"); pedras e gemas que vêm junto não entram na conta.
+local function itemDoNo(tipo, nomeDoNo)
+  if tipo ~= "Mining" then return idDoNome(nomeDoNo) end
+  local metal = nomeDoNo
+  for _, prefixo in ipairs({"Ooze Covered ", "Small ", "Rich ", "Poor ", "Heavy ", "Lesser ", "Pure "}) do
+    if string.sub(metal, 1, #prefixo) == prefixo then metal = string.sub(metal, #prefixo + 1) end
+  end
+  for _, sufixo in ipairs({" Mineral Vein", " Vein", " Deposit", " Seam"}) do
+    if string.sub(metal, -#sufixo) == sufixo then metal = string.sub(metal, 1, #metal - #sufixo); break end
+  end
+  return idDoNome(metal .. " Ore") or idDoNome(metal)
+end
+
+-- Os bancos do GatherMate2 que servem a este personagem: ervas se ele tem Herborismo, minérios se tem Mineração.
+-- Sem conseguir ler nenhuma das duas do jogo, valem os dois (melhor mostrar a mais do que esconder).
+local COLETAS = {{tipo = "Herb Gathering", id = 182, emIngles = "Herbalism", nome = "ervas"},
+  {tipo = "Mining", id = 186, emIngles = "Mining", nome = "minérios"}}
+
+local function coletasDoPersonagem()
+  local minhas = {}
+  for _, c in ipairs(COLETAS) do
+    if habilidadeNoJogo(c.id, c.emIngles) then minhas[#minhas + 1] = c end
+  end
+  if #minhas == 0 then return COLETAS, false end
+  return minhas, true
+end
+
+local function ervasPorNo()
+  local v = type(GoblinomicsOpcoes) == "table" and tonumber(GoblinomicsOpcoes.ervasPorNo)
+  return (v and v > 0) and v or 2
+end
+
+-- Minutos que um nó leva para renascer. Uma volta mais curta que isso não pode ser repetida em seguida: o ouro
+-- por hora é contado sobre o maior dos dois tempos. O jogo não informa esse tempo; é um ajuste.
+local RENASCIMENTOS = {5, 10, 15, 20, 30}
+local function renascimento()
+  local v = type(GoblinomicsOpcoes) == "table" and tonumber(GoblinomicsOpcoes.renascimento)
+  for _, minutos in ipairs(RENASCIMENTOS) do if v == minutos then return v end end
+  return 10
+end
+
+-- Bônus de velocidade da montaria, em %: 100 (épica) ou 60.
+local function montaria()
+  local v = type(GoblinomicsOpcoes) == "table" and tonumber(GoblinomicsOpcoes.montaria)
+  return v == 60 and 60 or 100
+end
+
+-- Os dois addons estão carregados e têm o que esta leitura usa?
+local function rotasDisponiveis()
+  local R, GM = _G.Routes, _G.GatherMate2
+  return type(R) == "table" and type(GM) == "table" and type(R.db) == "table" and type(R.db.global) == "table"
+    and type(R.db.global.routes) == "table" and type(R.getID) == "function"
+    and type(GM.gmdbs) == "table" and type(GM.DecodeLoc) == "function" and type(GM.GetNameForNode) == "function"
+end
+G.rotasDisponiveis = rotasDisponiveis
+
+-- Coordenada do Routes → {tipo de banco do GatherMate2, nó}, para um mapa.
+local function nosDoMapa(R, GM, mapa)
+  local indice = {}
+  for tipo, banco in pairs(GM.gmdbs) do
+    local doMapa = banco[mapa]
+    if type(doMapa) == "table" then
+      for onde, no in pairs(doMapa) do
+        if type(onde) == "number" then
+          local x, y = GM:DecodeLoc(onde)
+          indice[R:getID(x, y)] = {tipo, no}
+        end
+      end
+    end
+  end
+  return indice
+end
+
+-- Uma entrada por rota salva: nós reais por material (não as paradas), valor de uma volta sem os raros, os raros
+-- à parte, distância, tempo estimado e ouro por hora. Ordenadas pelo ouro por hora.
+local function rotasDoRoutes()
+  if not rotasDisponiveis() then return nil end
+  local R, GM = _G.Routes, _G.GatherMate2
+  local porNo, velocidade, saida = ervasPorNo(), METROS_POR_SEGUNDO_A_PE * (1 + montaria() / 100), {}
+  for mapa, rotas in pairs(R.db.global.routes) do
+    local indice
+    for nomeDaRota, r in pairs(type(rotas) == "table" and rotas or {}) do
+      if type(r) == "table" and type(r.route) == "table" and #r.route > 0 then
+        indice = indice or nosDoMapa(R, GM, mapa)
+        local contagem, tipoDoNo, nos, semDado = {}, {}, 0, 0
+        local function contar(coordenada)
+          nos = nos + 1
+          local achado = indice[coordenada]
+          local nomeDoNo = achado and GM:GetNameForNode(achado[1], achado[2])
+          if nomeDoNo then contagem[nomeDoNo] = (contagem[nomeDoNo] or 0) + 1; tipoDoNo[nomeDoNo] = achado[1] else semDado = semDado + 1 end
+        end
+        if type(r.metadata) == "table" then
+          for _, parada in ipairs(r.metadata) do
+            for _, coordenada in ipairs(parada) do contar(coordenada) end
+          end
+        else
+          for _, coordenada in ipairs(r.route) do contar(coordenada) end
+        end
+        local materiais, valor, valorRaro, nosRaros, semPreco = {}, 0, 0, 0, 0
+        for nomeDoNo, quantos in pairs(contagem) do
+          local id = itemDoNo(tipoDoNo[nomeDoNo], nomeDoNo)
+          local i = id and D.itens[id]
+          local unidade = i and i.m and math.floor(i.m * (1 - TAXA) + 0.5) or nil
+          local raro = RAROS[nomeDoNo] or false
+          local rende = raro and 1 or porNo
+          local total = unidade and unidade * quantos * rende or nil
+          if not total then semPreco = semPreco + quantos
+          elseif raro then valorRaro, nosRaros = valorRaro + total, nosRaros + quantos
+          else valor = valor + total end
+          materiais[#materiais + 1] = {nome = nomeDoNo, id = id, nos = quantos, unidade = unidade, rende = rende, total = total, raro = raro}
+        end
+        table.sort(materiais, function(a, b)
+          if a.raro ~= b.raro then return b.raro end
+          if (a.total or -1) ~= (b.total or -1) then return (a.total or -1) > (b.total or -1) end
+          return a.nome < b.nome
+        end)
+        local okZona, zona = pcall(R.GetZoneName, mapa)
+        local metros = (tonumber(r.length) or 0) * METROS_POR_JARDA
+        local segundos = metros / velocidade + nos * SEGUNDOS_POR_NO
+        saida[#saida + 1] = {nome = tostring(nomeDaRota), zona = (okZona and zona) or ("mapa " .. tostring(mapa)), nos = nos, paradas = #r.route,
+          metros = metros, agrupada = type(r.metadata) == "table", materiais = materiais, valor = valor,
+          valorRaro = valorRaro, nosRaros = nosRaros, semDado = semDado, semPreco = semPreco, segundos = segundos,
+          ciclo = math.max(segundos, renascimento() * 60),
+          porHora = segundos > 0 and valor / math.max(segundos, renascimento() * 60) * 3600 or 0, porKm = metros > 0 and valor / (metros / 1000) or 0}
+      end
+    end
+  end
+  table.sort(saida, function(a, b)
+    if a.porHora ~= b.porHora then return a.porHora > b.porHora end
+    return a.nome < b.nome
+  end)
+  return saida
+end
+G.rotasDoRoutes = rotasDoRoutes
+
+-- Evitar inimigos nas sugestões de rota: não, um pouco (20% dos nós) ou bastante (40%). Ver mais abaixo.
+local EVITAR = {{fracao = 0, nome = "não"}, {fracao = 0.2, nome = "um pouco"}, {fracao = 0.4, nome = "bastante"}}
+local function evitarInimigos()
+  local v = type(GoblinomicsOpcoes) == "table" and tonumber(GoblinomicsOpcoes.evitarInimigos)
+  return EVITAR[v or 1] or EVITAR[1], (EVITAR[v or 1] and v) or 1
+end
+
+-- O estado dos ajustes, em uma frase, para abrir a linha de explicação: o que está valendo fica à vista na
+-- própria tela, e não só no rótulo de um botão.
+local function resumoDosAjustes(comInimigos)
+  local partes = {}
+  if comInimigos then
+    local evitar = evitarInimigos()
+    partes[#partes + 1] = "Inimigos: " .. (evitar.fracao > 0 and (VERDE .. "evitando " .. evitar.nome) or (BRANCO .. "não evitados")) .. "|r"
+  end
+  partes[#partes + 1] = B(numero(ervasPorNo(), true)) .. " por nó"
+  partes[#partes + 1] = "montaria " .. B(montaria() .. "%")
+  partes[#partes + 1] = "renasce em " .. B(renascimento() .. " min")
+  return table.concat(partes, " · ") .. "."
+end
+
+-- A tela de ajustes: uma linha por opção, com o valor de agora ao lado. Clicar na linha passa ao valor seguinte.
+local function linhasDosAjustes()
+  local function proximo(lista, atual)
+    for k, v in ipairs(lista) do if v == atual then return lista[k % #lista + 1] end end
+    return lista[1]
+  end
+  local evitar, qualEvitar = evitarInimigos()
+  local linhas = {
+    {titulo = "Clique numa linha para passar ao valor seguinte"},
+    {escolhivel = true, esq = "Evitar inimigos",
+      meio = evitar.fracao > 0 and (VERDE .. "sim, " .. evitar.nome .. "|r") or (BRANCO .. "não|r"),
+      dir = CINZA .. (evitar.fracao > 0 and ("tira os " .. math.floor(evitar.fracao * 100 + 0.5) .. "% dos nós com mais monstros") or "nenhum nó sai por causa de monstros") .. "|r",
+      aoClicar = function() GoblinomicsOpcoes.evitarInimigos = qualEvitar % #EVITAR + 1 end},
+    {escolhivel = true, esq = "Unidades por nó colhido", meio = BRANCO .. numero(ervasPorNo(), true) .. "|r",
+      dir = CINZA .. "média de ervas ou minérios por nó|r",
+      aoClicar = function() GoblinomicsOpcoes.ervasPorNo = proximo(RENDIMENTOS, ervasPorNo()) end},
+    {escolhivel = true, esq = "Montaria", meio = BRANCO .. montaria() .. "%|r",
+      dir = CINZA .. "velocidade usada no tempo da volta|r",
+      aoClicar = function() GoblinomicsOpcoes.montaria = montaria() == 100 and 60 or 100 end},
+    {escolhivel = true, esq = "Renascimento dos nós", meio = BRANCO .. renascimento() .. " min|r",
+      dir = CINZA .. "volta mais curta que isso não rende mais|r",
+      aoClicar = function() GoblinomicsOpcoes.renascimento = proximo(RENASCIMENTOS, renascimento()) end},
+    {titulo = "O que cada ajuste faz"},
+    {esq = "Evitar inimigos: só nas sugestões de rota. \"Um pouco\" tira 20% dos nós; \"bastante\", 40%."},
+    {esq = "Unidades por nó: o jogo não informa; 2 é a média do Classic. Black Lotus conta sempre 1."},
+    {esq = "Montaria: 100% é a épica (12,8 m/s); 60% é a comum (10,2 m/s)."},
+    {esq = "Renascimento: o jogo não informa. Com 10 min, uma volta de 6 min conta como uma a cada 10."},
+  }
+  return "Ajustes das rotas  ·  " .. resumoDosAjustes(true) .. "\nValem para as rotas salvas e para as sugestões. O botão abaixo volta à Coleta.", linhas
+end
+
+local function linhasDasRotas()
+  local rotas = rotasDoRoutes()
+  if not rotas then
+    return "Rotas\nPrecisa dos addons Routes e GatherMate2 carregados. Sem eles, esta tela fica vazia e o resto do Goblinomics funciona igual.", {}
+  end
+  if #rotas == 0 then
+    return "Rotas  ·  nenhuma rota salva\nCrie uma rota no addon Routes (com os nós do GatherMate2) e ela aparece aqui com o valor estimado.", {}
+  end
+  local porNo, linhas = ervasPorNo(), {}
+  for posicao, r in ipairs(rotas) do
+    linhas[#linhas + 1] = {k = {r.nome, r.valor, r.porHora},
+      esq = CINZA .. posicao .. ". |r" .. BRANCO .. r.nome .. "|r" .. CINZA .. " · " .. r.zona .. "|r",
+      meio = r.valor > 0 and redonda(r.valor) or (CINZA .. "sem preço|r"),
+      dir = BRANCO .. redonda(r.porHora) .. "|r" .. CINZA .. "/h · " .. distancia(r.metros) .. " · " .. duracao(r.segundos) .. "|r",
+      dica = function(dica)
+        dica:AddLine(r.nome .. " · " .. r.zona)
+        dica:AddLine(r.nos .. " nós em " .. r.paradas .. " paradas · " .. distancia(r.metros) .. " · cerca de " .. duracao(r.segundos), 1, 1, 1, true)
+        dica:AddLine(" ")
+        dica:AddLine("Uma volta, se todo nó estivesse nascido:", 0.78, 0.78, 0.78, true)
+        for _, m in ipairs(r.materiais) do
+          if not m.raro then
+            dica:AddDoubleLine(m.nos .. " nós de " .. m.nome .. CINZA .. " × " .. numero(m.rende, true) .. (m.unidade and (" × " .. moeda(m.unidade)) or "") .. "|r",
+              m.total and moeda(m.total) or (CINZA .. "sem preço|r"), 1, 1, 1, 1, 1, 1)
+          end
+        end
+        dica:AddDoubleLine(OURO .. "Total sem raros|r", OURO .. moeda(r.valor) .. "|r")
+        dica:AddDoubleLine("Por hora", moeda(r.porHora), 1, 1, 1, 1, 1, 1)
+        if r.ciclo > r.segundos + 1 then
+          dica:AddLine("A volta leva menos que os " .. renascimento() .. " min de renascimento: a conta por hora supõe uma volta a cada " .. renascimento() .. " min.", 1, 0.82, 0, true)
+        end
+        dica:AddDoubleLine("Por quilômetro", moeda(r.porKm), 1, 1, 1, 1, 1, 1)
+        if r.nosRaros > 0 then
+          dica:AddLine(" ")
+          dica:AddLine("Raros, fora do ranking (quase nunca estão nascidos):", 0.78, 0.78, 0.78, true)
+          for _, m in ipairs(r.materiais) do
+            if m.raro then
+              dica:AddDoubleLine(m.nos .. " nós de " .. m.nome .. CINZA .. (m.unidade and (" × " .. moeda(m.unidade)) or "") .. "|r",
+                m.total and moeda(m.total) or (CINZA .. "sem preço|r"), 1, 1, 1, 1, 1, 1)
+            end
+          end
+        end
+        dica:AddLine(" ")
+        if r.semDado > 0 then dica:AddLine(r.semDado .. " nós da rota não estão mais no GatherMate2 e ficaram de fora.", 1, 0.4, 0.4, true) end
+        if r.semPreco > 0 then dica:AddLine(r.semPreco .. " nós são de material sem preço no leilão agora.", 0.78, 0.78, 0.78, true) end
+        dica:AddLine(r.agrupada and "Rota agrupada: a conta usa os nós reais, não as paradas." or "Rota sem agrupamento: cada parada é um nó.", 0.6, 0.6, 0.6, true)
+        dica:AddLine("Tempo: montaria de " .. montaria() .. "% em linha reta entre as paradas, mais " .. SEGUNDOS_POR_NO .. " s por nó. Por terra, com desvios, leva mais.", 0.6, 0.6, 0.6, true)
+        dica:AddLine("Preço: menor anúncio, já sem a taxa de 5%. É um teto: nem todo nó está nascido a cada volta.", 0.6, 0.6, 0.6, true)
+      end}
+  end
+  local melhor = rotas[1]
+  return B(#rotas) .. (#rotas == 1 and " rota" or " rotas") .. "  ·  melhor agora: " .. B(melhor.nome) .. "  ·  " .. B(redonda(melhor.porHora)) .. " por hora"
+    .. "\n" .. resumoDosAjustes(false) .. " Ordem: ouro por hora, no teto e sem os nós raros. Nem todo nó está nascido a cada volta, e por terra a volta leva mais."
+    .. " Passe o mouse na rota para ver a conta; o botão \"Ajustes das rotas\" muda os valores acima.", linhas
+end
+
+-- ---- Rotas sugeridas: o que colher em cada mapa, pelos preços de agora ----
+-- Para cada mapa com nós no GatherMate2 (das profissões de coleta do personagem), os materiais entram do mais
+-- valioso por nó para o menos, e fica a combinação que dá mais ouro por hora: um material barato só entra se o
+-- valor dele pagar o caminho a mais. O tamanho do caminho é estimado pelo "vizinho mais próximo" (sempre ao nó
+-- mais perto ainda não visitado), encurtado por um fator medido contra quatro rotas reais já agrupadas e
+-- otimizadas pelo Routes (real ÷ estimado entre 0,64 e 0,80). A rota de verdade quem faz é o Routes, pelo botão.
+local FATOR_DO_CAMINHO = 0.68
+local MINIMO_DE_NOS = 15
+local SUGESTOES_NA_TELA = 12
+local PREFIXO_DA_ROTA = "Gob: "
+local sugestoesGuardadas, assinaturaDasSugestoes
+
+-- Inimigos: D.inimigos[mapa] traz, por faixa de nível, quantos monstros hostis à Horda nascem em cada célula de uma
+-- grade de 36 x 36 do mapa (QuestieDB; ver ferramentas/questie_inimigos.py para o formato e os limites). Com a
+-- opção ligada, cada mapa perde a fração dos nós com mais monstros por perto, e essas células viram áreas que o
+-- caminho do Routes evita cruzar. É relativo ao mapa: erva nasce onde há monstro, então um limite fixo tiraria
+-- quase tudo em alguns mapas e nada em outros.
+local LADO_DA_GRADE = 36
+local TETO_DAS_FAIXAS = {29, 44, 54, 1000}
+local PERIGO_MINIMO = 6        -- abaixo disso por perto, o nó fica mesmo com a opção ligada
+local AREAS_PROIBIDAS = 25     -- quantas células, das mais cheias, o caminho deve contornar
+local gradesDeInimigos = {}
+
+-- {célula = monstros} do mapa, só com as faixas que ameaçam o personagem (até uns 10 níveis abaixo dele).
+local function gradeDeInimigos(mapa)
+  local nivel = (UnitLevel and tonumber(UnitLevel("player"))) or 60
+  local chave = mapa .. ":" .. nivel
+  if gradesDeInimigos[chave] ~= nil then return gradesDeInimigos[chave] end
+  local faixas, grade = D.inimigos and D.inimigos[mapa], false
+  if type(faixas) == "table" then
+    grade = {}
+    for k, texto in ipairs(faixas) do
+      if TETO_DAS_FAIXAS[k] >= nivel - 10 and type(texto) == "string" then
+        for i = 1, #texto - 2, 3 do
+          local celula = tonumber(string.sub(texto, i, i + 1), 36)
+          local quantos = tonumber(string.sub(texto, i + 2, i + 2), 36)
+          if celula and quantos then grade[celula] = (grade[celula] or 0) + quantos end
+        end
+      end
+    end
+  end
+  gradesDeInimigos[chave] = grade
+  return grade
+end
+
+-- Monstros por perto de um ponto (x, y em fração do mapa): os da célula, mais um quarto dos das oito vizinhas.
+local function perigoEm(grade, x, y)
+  local coluna, linha = math.min(LADO_DA_GRADE - 1, math.floor(x * LADO_DA_GRADE)), math.min(LADO_DA_GRADE - 1, math.floor(y * LADO_DA_GRADE))
+  local perto = grade[linha * LADO_DA_GRADE + coluna] or 0
+  for dl = -1, 1 do
+    for dc = -1, 1 do
+      local l, c = linha + dl, coluna + dc
+      if (dl ~= 0 or dc ~= 0) and l >= 0 and l < LADO_DA_GRADE and c >= 0 and c < LADO_DA_GRADE then
+        perto = perto + 0.25 * (grade[l * LADO_DA_GRADE + c] or 0)
+      end
+    end
+  end
+  return perto, linha * LADO_DA_GRADE + coluna
+end
+
+local function sugestoesDisponiveis()
+  local R = _G.Routes
+  return rotasDisponiveis() and type(R.Dragons) == "table" and type(R.Dragons.GetZoneSize) == "function"
+end
+G.sugestoesDisponiveis = sugestoesDisponiveis
+
+-- Os mapas que têm nós de um tipo. O GatherMate2 reparte o banco em armazenamentos; num banco simples, é a própria tabela.
+local function mapasComNos(GM, tipos)
+  local mapas, vistos = {}, {}
+  local function juntar(tabela)
+    for mapa, nos in pairs(type(tabela) == "table" and tabela or {}) do
+      if type(mapa) == "number" and type(nos) == "table" and not vistos[mapa] then
+        vistos[mapa] = true
+        mapas[#mapas + 1] = mapa
+      end
+    end
+  end
+  for _, c in ipairs(tipos) do
+    local banco = GM.gmdbs[c.tipo]
+    if type(banco) == "table" then
+      juntar(rawget(banco, "__gm2_base_storage"))
+      for _, armazenamento in pairs(rawget(banco, "__gm2_storage_map") or {}) do juntar(armazenamento) end
+      juntar(banco)
+    end
+  end
+  table.sort(mapas)
+  return mapas
+end
+
+-- Tamanho, em jardas, do caminho fechado pelo vizinho mais próximo sobre os pontos (X, Y em jardas).
+local function vizinhoMaisProximo(X, Y)
+  local n = #X
+  if n < 2 then return 0 end
+  local visitado, atual, total = {true}, 1, 0
+  for _ = 2, n do
+    local melhor, menor = nil, math.huge
+    local ax, ay = X[atual], Y[atual]
+    for j = 2, n do
+      if not visitado[j] then
+        local dx, dy = X[j] - ax, Y[j] - ay
+        local d = dx * dx + dy * dy
+        if d < menor then melhor, menor = j, d end
+      end
+    end
+    total = total + menor ^ 0.5
+    visitado[melhor] = true
+    atual = melhor
+  end
+  return total + ((X[atual] - X[1]) ^ 2 + (Y[atual] - Y[1]) ^ 2) ^ 0.5
+end
+
+local function sugestaoDoMapa(R, GM, mapa, tipos, porNo, velocidade, fracaoEvitada, cicloMinimo)
+  local okTamanho, largura, altura = pcall(R.Dragons.GetZoneSize, R.Dragons, mapa)
+  if not okTamanho or type(largura) ~= "number" or type(altura) ~= "number" or largura <= 0 or altura <= 0 then return nil end
+  local grade = fracaoEvitada > 0 and gradeDeInimigos(mapa) or false
+  -- cada nó: posição em jardas, coordenada do Routes e monstros por perto
+  local porMaterial = {}
+  for _, c in ipairs(tipos) do
+    local nos = type(GM.gmdbs[c.tipo]) == "table" and GM.gmdbs[c.tipo][mapa]
+    for onde, no in pairs(type(nos) == "table" and nos or {}) do
+      if type(onde) == "number" then
+        local nomeDoNo = GM:GetNameForNode(c.tipo, no)
+        if nomeDoNo then
+          local e = porMaterial[nomeDoNo]
+          if not e then e = {nome = nomeDoNo, tipo = c.tipo, nosDele = {}}; porMaterial[nomeDoNo] = e end
+          local x, y = GM:DecodeLoc(onde)
+          local perigo, celula = 0, nil
+          if grade then perigo, celula = perigoEm(grade, x, y) end
+          e.nosDele[#e.nosDele + 1] = {x = x * largura, y = y * altura, id = R:getID(x, y), perigo = perigo, celula = celula}
+        end
+      end
+    end
+  end
+  local materiais, fora, perigos = {}, {}, {}
+  for nomeDoNo, e in pairs(porMaterial) do
+    local id = itemDoNo(e.tipo, nomeDoNo)
+    local i = id and D.itens[id]
+    e.id = id
+    e.unidade = i and i.m and math.floor(i.m * (1 - TAXA) + 0.5) or nil
+    if RAROS[nomeDoNo] then fora[#fora + 1] = {nome = nomeDoNo, nos = #e.nosDele, motivo = "raro"}
+    elseif not e.unidade then fora[#fora + 1] = {nome = nomeDoNo, nos = #e.nosDele, motivo = "sem preço"}
+    else
+      e.porNo = e.unidade * porNo
+      materiais[#materiais + 1] = e
+      for _, n in ipairs(e.nosDele) do perigos[#perigos + 1] = n.perigo end
+    end
+  end
+  -- com a opção ligada: sai a fração dos nós com mais monstros por perto (se forem monstros bastantes)
+  local limite, tirar, celulasCheias, evitados = math.huge, {}, {}, 0
+  if grade and #perigos > 0 then
+    table.sort(perigos)
+    limite = math.max(PERIGO_MINIMO, perigos[math.max(1, math.floor(#perigos * (1 - fracaoEvitada)))])
+  end
+  table.sort(materiais, function(a, b)
+    if a.porNo ~= b.porNo then return a.porNo > b.porNo end
+    return a.nome < b.nome
+  end)
+  local X, Y, valor, nosNaConta, melhor = {}, {}, 0, 0, nil
+  for k, e in ipairs(materiais) do
+    e.ficam = 0
+    for _, n in ipairs(e.nosDele) do
+      if n.perigo > limite then
+        tirar[n.id] = true
+        if n.celula then celulasCheias[n.celula] = grade[n.celula] or 0 end
+      else
+        X[#X + 1], Y[#Y + 1] = n.x, n.y
+        e.ficam = e.ficam + 1
+      end
+    end
+    valor = valor + e.porNo * e.ficam
+    if #X >= MINIMO_DE_NOS then
+      local metros = vizinhoMaisProximo(X, Y) * FATOR_DO_CAMINHO * METROS_POR_JARDA
+      local segundos = metros / velocidade + #X * SEGUNDOS_POR_NO
+      local porHora = valor / math.max(segundos, cicloMinimo) * 3600
+      if not melhor or porHora > melhor.porHora then
+        melhor = {quantas = k, nos = #X, valor = valor, metros = metros, segundos = segundos, porHora = porHora, ciclo = math.max(segundos, cicloMinimo)}
+      end
+    end
+  end
+  if not melhor then return nil end
+  melhor.mapa, melhor.materiais, melhor.tirar = mapa, {}, {}
+  for k, e in ipairs(materiais) do
+    if k <= melhor.quantas then
+      melhor.materiais[#melhor.materiais + 1] = {nome = e.nome, nos = e.ficam, unidade = e.unidade, total = e.porNo * e.ficam, tirados = #e.nosDele - e.ficam}
+      evitados = evitados + (#e.nosDele - e.ficam)
+      for _, n in ipairs(e.nosDele) do if tirar[n.id] then melhor.tirar[n.id] = true end end
+    else
+      fora[#fora + 1] = {nome = e.nome, nos = #e.nosDele, motivo = "não paga o caminho a mais", unidade = e.unidade}
+    end
+  end
+  -- as células mais cheias entre as evitadas viram áreas que o caminho contorna
+  local cheias = {}
+  for celula, quantos in pairs(celulasCheias) do cheias[#cheias + 1] = {celula = celula, quantos = quantos} end
+  table.sort(cheias, function(a, b) if a.quantos ~= b.quantos then return a.quantos > b.quantos end return a.celula < b.celula end)
+  melhor.areas = {}
+  for k = 1, math.min(AREAS_PROIBIDAS, #cheias) do
+    local linha, coluna = math.floor(cheias[k].celula / LADO_DA_GRADE), cheias[k].celula % LADO_DA_GRADE
+    local x1, y1, x2, y2 = coluna / LADO_DA_GRADE, linha / LADO_DA_GRADE, (coluna + 1) / LADO_DA_GRADE, (linha + 1) / LADO_DA_GRADE
+    melhor.areas[k] = {route = {R:getID(x1, y1), R:getID(math.min(0.9999, x2), y1), R:getID(math.min(0.9999, x2), math.min(0.9999, y2)), R:getID(x1, math.min(0.9999, y2))}}
+  end
+  melhor.fora, melhor.evitados = fora, evitados
+  melhor.semDadoDeInimigos = fracaoEvitada > 0 and not grade
+  local okZona, zona = pcall(R.GetZoneName, mapa)
+  melhor.zona = (okZona and zona) or ("mapa " .. tostring(mapa))
+  melhor.nome = PREFIXO_DA_ROTA .. melhor.zona
+  return melhor
+end
+
+-- As melhores combinações, do maior ouro por hora para o menor. A conta é refeita quando muda o rendimento por
+-- nó, a montaria, a opção dos inimigos ou os preços carregados.
+local function sugestoesDeRota()
+  if not sugestoesDisponiveis() then return nil end
+  local evitar, qualEvitar = evitarInimigos()
+  local tipos = coletasDoPersonagem()
+  local nomes = {}
+  for _, c in ipairs(tipos) do nomes[#nomes + 1] = c.tipo end
+  local assinatura = ervasPorNo() .. ":" .. montaria() .. ":" .. renascimento() .. ":" .. qualEvitar .. ":" .. table.concat(nomes, "+") .. ":" .. tostring(D.coletado)
+  if sugestoesGuardadas and assinaturaDasSugestoes == assinatura then return sugestoesGuardadas end
+  local R, GM = _G.Routes, _G.GatherMate2
+  local velocidade, saida = METROS_POR_SEGUNDO_A_PE * (1 + montaria() / 100), {}
+  for _, mapa in ipairs(mapasComNos(GM, tipos)) do
+    local ok, sugestao = pcall(sugestaoDoMapa, R, GM, mapa, tipos, ervasPorNo(), velocidade, evitar.fracao, renascimento() * 60)
+    if ok and sugestao then saida[#saida + 1] = sugestao end
+  end
+  table.sort(saida, function(a, b)
+    if a.porHora ~= b.porHora then return a.porHora > b.porHora end
+    return a.zona < b.zona
+  end)
+  for k = #saida, SUGESTOES_NA_TELA + 1, -1 do saida[k] = nil end
+  sugestoesGuardadas, assinaturaDasSugestoes = saida, assinatura
+  return saida
+end
+G.sugestoesDeRota = sugestoesDeRota
+
+-- Cria no Routes a rota de uma sugestão e manda o próprio Routes agrupar e otimizar, em segundo plano. Usa a
+-- função do Routes que refaz uma rota a partir da lista de materiais (RecreateRoute), a mesma do botão dele.
+-- Com a opção dos inimigos, tira da rota os nós evitados e passa ao otimizador as áreas a contornar.
+-- Devolve true, ou nil e o motivo.
+local function criarRotaNoRoutes(s)
+  local R = _G.Routes
+  if not sugestoesDisponiveis() or type(R.RecreateRoute) ~= "function" or type(R.TSP) ~= "table" then
+    return nil, "esta versão do Routes não deixa outro addon criar rotas."
+  end
+  if R.TSP.IsTSPRunning and R.TSP:IsTSPRunning() or (R.TSP.IsClusterRunning and R.TSP:IsClusterRunning()) then
+    return nil, "o Routes já está otimizando uma rota. Espere terminar e tente de novo."
+  end
+  local doMapa = R.db.global.routes[s.mapa]
+  if type(doMapa) ~= "table" then return nil, "o Routes não tem lugar para rotas neste mapa." end
+  local selecao = {}
+  for _, e in ipairs(s.materiais) do selecao[e.nome] = e.nome end
+  doMapa[s.nome] = {route = {}, selection = selecao, db_type = {}, taboos = {}, taboolist = {}}
+  local ok, erro = pcall(R.RecreateRoute, R, s.mapa, s.nome)
+  local rota = R.db.global.routes[s.mapa][s.nome]
+  if not ok or type(rota) ~= "table" or type(rota.route) ~= "table" or #rota.route == 0 then
+    R.db.global.routes[s.mapa][s.nome] = nil
+    return nil, "o Routes não conseguiu montar a rota" .. (ok and "." or (": " .. tostring(erro)))
+  end
+  -- os nós evitados saem antes de agrupar (aqui a rota ainda é a lista simples de nós)
+  if s.tirar and next(s.tirar) then
+    local ficam = {}
+    for _, coordenada in ipairs(rota.route) do
+      if not s.tirar[coordenada] then ficam[#ficam + 1] = coordenada end
+    end
+    if #ficam > 0 then
+      rota.route = ficam
+      local okL, comprimento = pcall(R.TSP.PathLength, R.TSP, ficam, s.mapa)
+      if okL and type(comprimento) == "number" then rota.length = comprimento end
+    end
+  end
+  local function redesenhar()
+    pcall(function() R:DrawWorldmapLines(); R:DrawMinimapLines(true) end)
+    if janela and janela:IsShown() and G.remontarJanela then G.remontarJanela() end
+  end
+  local raio = (R.db.global.defaults and tonumber(R.db.global.defaults.cluster_dist)) or 60
+  local function otimizar()
+    local okT, estado = pcall(R.TSP.SolveTSPBackground, R.TSP, rota.route, rota.metadata, s.areas or {}, s.mapa, {kicks_per_node = 300, patience_per_node = 30})
+    if okT and estado == 1 then
+      R.TSP:SetFinishFunction(function(caminho, agrupamento, comprimento)
+        rota.route, rota.metadata, rota.length = caminho, agrupamento, comprimento
+        redesenhar()
+        dizer("rota \"" .. s.nome .. "\" pronta no Routes: " .. #caminho .. " paradas, " .. distancia((tonumber(comprimento) or 0) * METROS_POR_JARDA) .. ".")
+      end)
+    else
+      dizer("a rota \"" .. s.nome .. "\" foi criada, mas o Routes não pôde otimizá-la agora. Use o botão de otimizar dele.")
+    end
+  end
+  local okC, estado = pcall(R.TSP.ClusterRouteBackground, R.TSP, rota.route, s.mapa, raio, function(caminho, agrupamento, comprimento)
+    rota.route, rota.metadata, rota.length, rota.cluster_dist = caminho, agrupamento, comprimento, raio
+    redesenhar()
+    otimizar()
+  end)
+  if not okC or estado ~= 1 then otimizar() end
+  redesenhar()
+  return true
+end
+G.criarRotaNoRoutes = criarRotaNoRoutes
+
+local function linhasDasSugestoes()
+  local sugestoes = sugestoesDeRota()
+  if not sugestoes then
+    return "Rotas sugeridas\nPrecisa dos addons Routes e GatherMate2 carregados, com os nós importados no GatherMate2.", {}
+  end
+  local tipos, lidas = coletasDoPersonagem()
+  local oQue = {}
+  for _, c in ipairs(tipos) do oQue[#oQue + 1] = c.nome end
+  oQue = table.concat(oQue, " e ")
+  local evitar = evitarInimigos()
+  if #sugestoes == 0 then
+    return "Rotas sugeridas  ·  " .. oQue .. "  ·  nenhum mapa com nós bastantes\nO GatherMate2 não tem, em nenhum mapa, pelo menos " .. MINIMO_DE_NOS
+      .. " nós de " .. oQue .. " com preço no leilão. Os nós precisam estar importados no GatherMate2 (ervas e minérios são importados à parte).", {}
+  end
+  local feitas = (_G.Routes.db.global.routes) or {}
+  local linhas = {}
+  for posicao, s in ipairs(sugestoes) do
+    local nomes = {}
+    for k = 1, math.min(2, #s.materiais) do nomes[#nomes + 1] = s.materiais[k].nome end
+    local jaExiste = type(feitas[s.mapa]) == "table" and rawget(feitas[s.mapa], s.nome) ~= nil
+    linhas[#linhas + 1] = {escolhivel = true, sugestao = s, k = {s.zona, s.valor, s.porHora},
+      esq = CINZA .. posicao .. ". |r" .. BRANCO .. s.zona .. "|r" .. CINZA .. " · " .. table.concat(nomes, ", ")
+        .. (#s.materiais > #nomes and (" +" .. (#s.materiais - #nomes)) or "") .. (jaExiste and " · já criada" or "") .. "|r",
+      meio = redonda(s.valor),
+      dir = BRANCO .. redonda(s.porHora) .. "|r" .. CINZA .. "/h · " .. distancia(s.metros) .. " · " .. duracao(s.segundos) .. "|r",
+      dica = function(dica)
+        dica:AddLine(s.zona .. ": o que colher agora")
+        dica:AddLine(s.nos .. " nós · cerca de " .. distancia(s.metros) .. " e " .. duracao(s.segundos) .. " (estimativa)", 1, 1, 1, true)
+        dica:AddLine(" ")
+        dica:AddLine("Entram na rota:", 0.78, 0.78, 0.78)
+        for _, e in ipairs(s.materiais) do
+          dica:AddDoubleLine(e.nos .. " nós de " .. e.nome .. CINZA .. " × " .. moeda(e.unidade) .. "|r", moeda(e.total), 1, 1, 1, 1, 1, 1)
+        end
+        dica:AddDoubleLine(OURO .. "Uma volta (teto)|r", OURO .. moeda(s.valor) .. "|r")
+        dica:AddDoubleLine("Por hora", moeda(s.porHora), 1, 1, 1, 1, 1, 1)
+        if s.ciclo > s.segundos + 1 then
+          dica:AddLine("A volta leva menos que os " .. renascimento() .. " min de renascimento: a conta por hora supõe uma volta a cada " .. renascimento() .. " min.", 1, 0.82, 0, true)
+        end
+        if #s.fora > 0 then
+          dica:AddLine(" ")
+          dica:AddLine("Ficam de fora:", 0.78, 0.78, 0.78)
+          for _, e in ipairs(s.fora) do
+            dica:AddDoubleLine(e.nos .. " nós de " .. e.nome .. (e.unidade and (CINZA .. " × " .. moeda(e.unidade) .. "|r") or ""), CINZA .. e.motivo .. "|r", 1, 1, 1, 1, 1, 1)
+          end
+        end
+        dica:AddLine(" ")
+        if s.evitados > 0 then
+          dica:AddLine(s.evitados .. " nós tirados por estarem entre muitos inimigos; o caminho contorna " .. #s.areas .. " áreas.", 1, 0.82, 0, true)
+        elseif s.semDadoDeInimigos then
+          dica:AddLine("Sem dados de inimigos para este mapa: nada foi evitado.", 1, 0.4, 0.4, true)
+        end
+        dica:AddLine("O botão cria a rota \"" .. s.nome .. "\" no Routes, que agrupa e otimiza o caminho; a distância final pode diferir um pouco desta estimativa.", 0.6, 0.6, 0.6, true)
+        dica:AddLine("Preços sem a taxa de 5%. É um teto: nem todo nó está nascido a cada volta.", 0.6, 0.6, 0.6, true)
+      end}
+  end
+  local melhor = sugestoes[1]
+  return B(#sugestoes) .. (#sugestoes == 1 and " mapa" or " mapas") .. " de " .. oQue .. "  ·  melhor agora: " .. B(melhor.zona) .. "  ·  " .. B(redonda(melhor.porHora)) .. " por hora"
+    .. "\n" .. resumoDosAjustes(true) .. " Em cada mapa, só o que paga o caminho, pelos preços de agora. Clique num mapa e no botão para criar a rota no Routes. "
+    .. (lidas and "" or "Não li as profissões de coleta do personagem: mostro ervas e minérios. ")
+    .. (evitar.fracao > 0 and "Com inimigos evitados, saem os nós com mais monstros por perto, pela QuestieDB, que não foi conferida no Forever. " or "")
+    .. "É o teto, sem os nós raros. O botão \"Ajustes das rotas\" muda os valores acima.", linhas
+end
+
+Rotas.linhasDasRotas = linhasDasRotas
+Rotas.linhasDosAjustes = linhasDosAjustes
+Rotas.linhasDasSugestoes = linhasDasSugestoes
+Rotas.montaria = montaria
+Rotas.ervasPorNo = ervasPorNo
+Rotas.evitarInimigos = evitarInimigos
+Rotas.EVITAR = EVITAR
+Rotas.RENDIMENTOS = RENDIMENTOS
+Rotas.criarRotaNoRoutes = criarRotaNoRoutes
+end
+
+-- ---- Lista de compras ----
+-- GoblinomicsOpcoes.lista[item fabricado] = quantas fabricações. Soma os materiais de várias receitas numa compra
+-- só, descontando o que já está nas bolsas e no banco, como a aba Lista do site.
+local comprasDaLista = {}
+
+local function aLista()
+  if type(GoblinomicsOpcoes) ~= "table" then return {} end
+  if type(GoblinomicsOpcoes.lista) ~= "table" then GoblinomicsOpcoes.lista = {} end
+  return GoblinomicsOpcoes.lista
+end
+
+local function tamanhoDaLista()
+  local n = 0
+  for _ in pairs(aLista()) do n = n + 1 end
+  return n
+end
+
+local function linhasDaLista()
+  comprasDaLista = {}
+  local lista, ids = aLista(), {}
+  for id, vezes in pairs(lista) do
+    if D.fab and D.fab[id] and type(vezes) == "number" and vezes >= 1 then ids[#ids + 1] = id end
+  end
+  table.sort(ids, function(a, b) return nome(a) < nome(b) end)
+  if #ids == 0 then
+    return "Lista vazia\nEm \"Ver receitas\", escolha uma receita e clique em \"Pôr a escolhida na lista\". Cada clique soma uma fabricação.", {}
+  end
+  local linhas, soma = {{titulo = "Receitas na lista"}}, {}
+  for _, id in ipairs(ids) do
+    local f, vezes, i = D.fab[id], lista[id], D.itens[id] or {}
+    local feitos = vezes * (f.f or 1)
+    for k = 1, #f.m, 2 do soma[f.m[k]] = (soma[f.m[k]] or 0) + f.m[k + 1] * vezes end
+    local lucro = i.l and i.l * feitos
+    linhas[#linhas + 1] = {id = id, naLista = true, k = {nome(id), lucro or -1e12, nil},
+      esq = OURO .. vezes .. "x |r" .. nome(id) .. ((f.f or 1) > 1 and (CINZA .. " (faz " .. feitos .. ")|r") or ""),
+      meio = lucro and ((lucro >= 0 and (VERDE .. "+" .. moeda(lucro)) or ("|cffff6060-" .. moeda(-lucro))) .. "|r") or (CINZA .. "sem preço|r"),
+      dir = CINZA .. (f.p or "") .. "|r"}
+  end
+  local materiais = {}
+  for id in pairs(soma) do materiais[#materiais + 1] = id end
+  table.sort(materiais, function(a, b) return nome(a) < nome(b) end)
+  linhas[#linhas + 1] = {titulo = "Materiais"}
+  local custo, aComprar, semPreco = 0, 0, 0
+  for _, id in ipairs(materiais) do
+    local precisa = math.ceil(soma[id] - 0.001)
+    local meu = tenho(id)
+    local falta = math.max(0, precisa - meu)
+    local preco, doNpc = precoDoMaterial(id)
+    if falta > 0 then
+      aComprar = aComprar + 1
+      if preco then custo = custo + falta * preco else semPreco = semPreco + 1 end
+      -- O que o vendedor NPC tem mais barato não vai para a lista do leilão.
+      if not doNpc then comprasDaLista[#comprasDaLista + 1] = {nome = nome(id), q = falta} end
+    end
+    linhas[#linhas + 1] = {id = id, k = {nome(id), falta, nil}, esq = nome(id),
+      meio = falta > 0 and (BRANCO .. falta .. "|r" .. CINZA .. " a comprar|r") or (VERDE .. "já tem|r"),
+      dir = CINZA .. "precisa " .. precisa .. " · tem " .. meu
+        .. (preco and (" · " .. moeda(preco) .. CINZA .. (doNpc and " no NPC" or "")) or " · sem preço") .. "|r"}
+  end
+  return B(#ids) .. (#ids == 1 and " receita" or " receitas") .. " na lista  ·  " .. B(aComprar) .. (aComprar == 1 and " material" or " materiais")
+    .. " a comprar  ·  " .. B(redonda(custo))
+    .. "\n" .. (semPreco > 0 and (semPreco .. " sem preço no leilão. ") or "")
+    .. "O que você tem nas bolsas e no banco é descontado. Para diminuir: clique na receita e em \"Tirar uma da escolhida\".", linhas
+end
+
+local ABAS = {
+  {chave = "resumo", rotulo = "Resumo", semOrdem = true,
+  acao = {rotulo = function()
+      local _, _, _, quantas = totaisDaCarteira()
+      return "Carteira: compras e vendas do leilão (" .. quantas .. ")"
+    end, fazer = function() G.alternarJanela("carteira") end},
+  -- Com mais de 5 favoritos, o Resumo mostra 5 e este botão abre o resto.
+  alternar = {rotulo = function() return opcoes.todosOsFavoritos and ("Só " .. FAVORITOS_NO_RESUMO .. " favoritos") or "Todos os favoritos" end,
+    fazer = function() opcoes.todosOsFavoritos = not opcoes.todosOsFavoritos end,
+    visivel = function()
+      local n = 0
+      for _ in pairs(favoritos()) do n = n + 1 end
+      return n > FAVORITOS_NO_RESUMO
+    end},
+  montar = function()
+    local linhas = {}
+    local velhos = G.diasDosDados and G.diasDosDados()
+    if velhos then
+      linhas[#linhas + 1] = {titulo = "|cffff5050Atenção: preços de " .. velhos .. (velhos == 1 and " dia" or " dias") .. " atrás|r"}
+      linhas[#linhas + 1] = {esq = "A atualização automática do Windows parou. Rode o agendar.bat da pasta do addon (ou o instalador do site)."}
+      linhas[#linhas + 1] = {esq = "Depois, clique direito na moeda do minimapa para recarregar. Até lá, não confie nos números abaixo."}
+    end
+    local meus = linhasDosFavoritos()
+    if #meus > 0 then
+      local mostrados = opcoes.todosOsFavoritos and #meus or math.min(#meus, FAVORITOS_NO_RESUMO)
+      linhas[#linhas + 1] = {titulo = "Seus favoritos" .. (mostrados < #meus and (" (" .. mostrados .. " de " .. #meus .. ")") or "")}
+      for k = 1, mostrados do linhas[#linhas + 1] = meus[k] end
+    end
+    do
+      local pago, vale, realizado, quantas = totaisDaCarteira()
+      local _, vendidos = aCarteira()
+      if quantas > 0 or #vendidos > 0 then
+        linhas[#linhas + 1] = {titulo = "Carteira"}
+        linhas[#linhas + 1] = {esq = BRANCO .. quantas .. "|r" .. (quantas == 1 and " compra" or " compras") .. " em carteira  ·  pago " .. moeda(pago)
+          .. "  ·  vale agora " .. moeda(vale) .. "  ·  lucro realizado " .. comSinal(realizado)}
+      end
+    end
+    linhas[#linhas + 1] = {titulo = "Fabricar agora (receitas que este personagem sabe)"}
+    local minhas = receitas(true)
+    for k = 1, math.min(4, #minhas) do linhas[#linhas + 1] = linhaDeReceita(minhas[k]) end
+    if #minhas == 0 then linhas[#linhas + 1] = {esq = CINZA .. "Nenhuma receita sua com lucro agora (ou o site ainda não leu este personagem).|r"} end
+    linhas[#linhas + 1] = {titulo = "Pechinchas no leilão"}
+    local n = 0
+    for _, id in ipairs(D.ofertas or {}) do
+      local linha = linhaDeOferta(id)
+      if linha and n < 4 then linhas[#linhas + 1] = linha; n = n + 1 end
+    end
+    if n == 0 then linhas[#linhas + 1] = {esq = CINZA .. "Nenhuma pechincha agora.|r"} end
+    -- Itens anunciados por menos do que o vendedor NPC paga: lucro na hora, por unidade.
+    local aoNpc = {}
+    for id, i in pairs(D.itens) do
+      if i.n and i.m and i.n > i.m then aoNpc[#aoNpc + 1] = {id = id, i = i, ganho = i.n - i.m} end
+    end
+    if #aoNpc > 0 then
+      table.sort(aoNpc, function(a, b) if a.ganho ~= b.ganho then return a.ganho > b.ganho end return a.id < b.id end)
+      linhas[#linhas + 1] = {titulo = "Comprar no leilão e vender ao NPC"}
+      for k = 1, math.min(3, #aoNpc) do
+        local x = aoNpc[k]
+        linhas[#linhas + 1] = {id = x.id, esq = nome(x.id), meio = VERDE .. "+" .. moeda(x.ganho) .. "|r",
+          dir = CINZA .. "leilão " .. moeda(x.i.m) .. CINZA .. " · NPC paga " .. moeda(x.i.n) .. "|r"}
+      end
+    end
+    linhas[#linhas + 1] = {titulo = "Coleta: melhores mapas de ervas"}
+    local ervas = mapasComAqui("e")
+    for k = 1, math.min(3, #ervas) do linhas[#linhas + 1] = ervas[k] end
+    return "O que vale fazer agora\nPara favoritar um item: estrela na linha, ou clique direito. Botão Guia, no alto: como usar cada aba.", linhas
+  end},
+  {chave = "leilao", rotulo = "Leilão", leilao = true, montar = function()
+    return "", resultados()
+  end, acao = {rotulo = "Buscar o escolhido no Auctionator", precisaDeEscolha = true, fazer = function()
+    if not selecionada or not selecionada.id then
+      dizer("clique primeiro num item da lista.")
+      return
+    end
+    buscarNoAuctionator(selecionada.nome or nome(selecionada.id))
+  end}},
+  {chave = "ofertas", rotulo = "Ofertas", montar = function()
+    local linhas = {}
+    for _, id in ipairs(D.ofertas or {}) do
+      local linha = linhaDeOferta(id)
+      if linha then linhas[#linhas + 1] = linha end
+    end
+    return B(#linhas) .. (#linhas == 1 and " oferta" or " ofertas") .. " bem abaixo da média\n30% ou mais abaixo da média de 7 dias, vendendo 10 ou mais por dia. Anúncio não é venda: confira antes de comprar.", linhas
+  end, colunas = {"Item", "Menor preço", "Média de 7 dias · vendas"}, acao = {rotulo = "Mandar tudo para o Auctionator", fazer = function(linhas)
+    local termos = {}
+    for _, l in ipairs(linhas) do if l.id then termos[#termos + 1] = {nome = nome(l.id)} end end
+    listaNoAuctionator("Goblinomics: ofertas", termos)
+  end}},
+  {chave = "profissoes", rotulo = "Profissões", montar = function()
+    if opcoes.verLista then return linhasDaLista() end
+    local linhas = {}
+    for _, r in ipairs(receitas(opcoes.soMinhas)) do linhas[#linhas + 1] = linhaDeReceita(r) end
+    local quais = opcoes.soMinhas and ("só as que " .. (meuNome() ~= "" and meuNome() or "este personagem") .. " sabe") or "todas"
+    return (opcoes.soMinhas and ("Receitas de " .. B(meuNome() ~= "" and meuNome() or "este personagem")) or B("Todas as receitas"))
+      .. "  ·  " .. B(#linhas) .. " com lucro agora\nNo filtro, o nome de alguém da guilda mostra o que essa pessoa faz (com \"Mostrar todas\"). Receitas com lucro agora, " .. quais .. "; o lucro é por unidade.", linhas
+  end, colunas = function()
+    if opcoes.verLista then return {"Receita · material", "Lucro · a comprar", "Profissão · estoque e preço"} end
+    return {"Receita", "Lucro por unidade", "Profissão · vendas"}
+  end,
+  -- Na lista de receitas: põe a escolhida na lista de compras. Na lista de compras: manda os materiais ao Auctionator.
+  acao = {rotulo = function() return opcoes.verLista and "Mandar a lista ao Auctionator" or "Pôr a escolhida na lista" end,
+    precisaDeEscolha = function() return not opcoes.verLista end,
+    fazer = function()
+      if opcoes.verLista then
+        if #comprasDaLista == 0 then
+          dizer("nada para comprar no leilão: a lista está vazia ou você já tem os materiais.")
+          return
+        end
+        listaNoAuctionator("Goblinomics: lista", comprasDaLista)
+        return
+      end
+      if not selecionada or not selecionada.receita then
+        dizer("clique primeiro numa receita da lista.")
+        return
+      end
+      local id, lista = selecionada.id, aLista()
+      lista[id] = (lista[id] or 0) + 1
+      dizer(nome(id) .. " na lista de compras: " .. lista[id] .. (lista[id] == 1 and " fabricação" or " fabricações") .. ". O botão \"Ver lista\" mostra os materiais.")
+      G.redesenharJanela()
+    end},
+  alternar = {rotulo = function()
+      if opcoes.verLista then return "Tirar uma da escolhida" end
+      return opcoes.soMinhas and "Mostrar todas" or "Só as que eu sei"
+    end,
+    fazer = function()
+      if not opcoes.verLista then opcoes.soMinhas = not opcoes.soMinhas; return end
+      if not selecionada or not selecionada.naLista then
+        dizer("clique primeiro numa receita da lista de compras.")
+        return
+      end
+      local lista = aLista()
+      lista[selecionada.id] = (lista[selecionada.id] or 1) > 1 and (lista[selecionada.id] - 1) or nil
+    end},
+  alternar2 = {rotulo = function() return opcoes.verLista and "Ver receitas" or ("Ver lista (" .. tamanhoDaLista() .. ")") end,
+    fazer = function() opcoes.verLista = not opcoes.verLista end}},
+  {chave = "guia", rotulo = "Guia", semOrdem = true, montar = linhasDoGuia,
+  colunas = {"Do nível ao nível · Fabricar", "A comprar", "Receita vem de"},
+  alternar = {rotulo = function()
+      local lista = profissoesDoGuia()
+      return #lista > 1 and "Trocar profissão" or "Atualizar"
+    end,
+    fazer = function()
+      local lista = profissoesDoGuia()
+      local proxima = lista[1]
+      for k, p in ipairs(lista) do if p == opcoes.guiaProf then proxima = lista[k % #lista + 1] end end
+      opcoes.guiaProf, guiaCalculado = proxima, nil
+    end},
+  alternar2 = {rotulo = function() return opcoes.guiaComDrop and "Tirar drops" or "Incluir drops" end,
+    fazer = function() opcoes.guiaComDrop = not opcoes.guiaComDrop; guiaCalculado = nil end},
+  acao = {rotulo = "Materiais para o Auctionator", fazer = function()
+    local g = D.guia and D.guia[opcoes.guiaProf]
+    local titulo = "Goblinomics: " .. (g and g.n or "guia")
+    if selecionada and selecionada.passo then
+      local termos = comprasDoPasso(selecionada.passo)
+      if #termos == 0 then dizer("este passo não pede compra: você já tem o material.") return end
+      listaNoAuctionator(titulo .. " " .. selecionada.passo.de .. "-" .. selecionada.passo.ate, termos)
+      return
+    end
+    if #comprasDoGuia == 0 then dizer("nada para comprar neste caminho.") return end
+    listaNoAuctionator(titulo, comprasDoGuia)
+  end}},
+  {chave = "caixas", rotulo = "Caixas", montar = function()
+    return linhasDasCaixas(opcoes.todasAsCaixas)
+  end, colunas = {"Caixa · Merchant's Favor", "Custo para encher", "Enchimento mais barato"},
+  alternar = {rotulo = function() return opcoes.todasAsCaixas and "Só as que eu tenho" or "Ver todos os tipos" end,
+    fazer = function() opcoes.todasAsCaixas = not opcoes.todasAsCaixas end},
+  acao = {rotulo = "Compras das minhas caixas para o Auctionator", fazer = function()
+    if #comprasDasCaixas == 0 then
+      dizer("nada para comprar: ou não há caixas nas bolsas e no banco, ou você já tem o que as enche.")
+      return
+    end
+    listaNoAuctionator("Goblinomics: caixas", comprasDasCaixas)
+  end}},
+  {chave = "favor", rotulo = "Favor", montar = linhasDasRecompensas,
+  colunas = {"O que o Favor compra", "Preço", "Lucro de fabricar × vendas"},
+  alternar = {rotulo = function() return opcoes.favorSoMinhas and "Todas as profissões" or "Só minhas profissões" end,
+    fazer = function() opcoes.favorSoMinhas = not opcoes.favorSoMinhas end},
+  acao = {rotulo = function() return opcoes.favorPorLucro and "Ordenar por profissão" or "Ordenar pelo que mais rende" end,
+    fazer = function()
+      opcoes.favorPorLucro = not opcoes.favorPorLucro
+      G.remontarJanela()
+    end}},
+  {chave = "coleta", rotulo = "Coleta", montar = function()
+    if opcoes.tipoDeColeta == "r" then return Rotas.linhasDasRotas() end
+    if opcoes.tipoDeColeta == "s" then return Rotas.linhasDasSugestoes() end
+    if opcoes.tipoDeColeta == "c" then
+      return B("Couros") .. "  ·  pelo valor\nCouros pelo valor de cada unidade, já sem a taxa do leilão. O couro depende do nível do monstro esfolado, não do mapa,"
+        .. " e não há base confiável disso para o Forever: por isso aqui vai só o valor.", linhasDeValor(D.couros)
+    elseif opcoes.tipoDeColeta == "p" then
+      return B("Peixes") .. "  ·  pelo valor\nPeixes pelo valor de cada unidade, já sem a taxa do leilão. Onde se pesca cada um no Forever não está em base nenhuma:"
+        .. " aqui vai só o valor.", linhasDeValor(D.peixes)
+    end
+    local a = zonaAtual()
+    return B(opcoes.tipoDeColeta == "m" and "Minérios" or "Ervas") .. "  ·  você está em " .. B(a ~= "" and a or "?")
+      .. "\nMapas pelo valor médio do que nasce em cada um (QuestieDB). Passe o mouse para ver todos os materiais do mapa.", mapasComAqui(opcoes.tipoDeColeta)
+  end, colunas = function()
+    if opcoes.tipoDeColeta == "r" then return {"Rota · mapa", "Uma volta, sem raros", "Por hora · distância · tempo"} end
+    if opcoes.tipoDeColeta == "s" then return {"Mapa · o que entra", "Uma volta (teto)", "Por hora · distância · tempo"} end
+    if opcoes.tipoDeColeta == "c" or opcoes.tipoDeColeta == "p" then return {"Item", "Valor (un.)", "Média de 7 dias · vendas"} end
+    return {"Mapa", "Valor médio (un.)", "O que mais vale lá"}
+  end, alternar = {rotulo = function() return "Ver " .. NOME_DO_TIPO[proximoTipoDeColeta()] end,
+    fazer = function() opcoes.tipoDeColeta = proximoTipoDeColeta() end},
+  -- Só nas rotas: quantas unidades um nó rende em média (o jogo não informa; fica guardado para a conta).
+  -- Os botões dizem a ação; o estado de cada ajuste fica escrito na tela (linha de explicação e tela de ajustes).
+  -- Nas rotas: abre os ajustes. Nas sugestões: cria no Routes a rota do mapa escolhido.
+  acao = {rotulo = function()
+      if opcoes.tipoDeColeta == "s" then return "Criar a rota do mapa escolhido no Routes" end
+      return "Ajustes das rotas (por nó, montaria, renascimento)"
+    end,
+    visivel = function() return opcoes.tipoDeColeta == "r" or opcoes.tipoDeColeta == "s" end,
+    precisaDeEscolha = function() return opcoes.tipoDeColeta == "s" end,
+    fazer = function()
+      if opcoes.tipoDeColeta == "r" then
+        G.alternarJanela("ajustes")
+        return
+      end
+      if not selecionada or not selecionada.sugestao then
+        dizer("clique primeiro num mapa da lista.")
+        return
+      end
+      local s = selecionada.sugestao
+      local ok, motivo = Rotas.criarRotaNoRoutes(s)
+      if ok then
+        dizer("criando a rota \"" .. s.nome .. "\" no Routes. Ele agrupa e otimiza em segundo plano; aviso quando terminar.")
+      else
+        dizer("não criei a rota: " .. tostring(motivo))
+      end
+    end},
+  alternar2 = {rotulo = function() return "Ajustes das rotas" end,
+    visivel = function() return opcoes.tipoDeColeta == "s" end,
+    fazer = function() G.alternarJanela("ajustes") end}},
+  {chave = "ajustes", rotulo = "Ajustes", oculta = true, semFiltro = true, semOrdem = true, montar = function() return Rotas.linhasDosAjustes() end,
+  colunas = {"Ajuste", "Agora", "O que muda"},
+  acao = {rotulo = "Voltar à Coleta", fazer = function() G.alternarJanela("coleta") end}},
+  {chave = "carteira", rotulo = "Carteira", oculta = true, montar = linhasDaCarteira,
+  colunas = {"Item", "Por unidade", "Agora · resultado"},
+  acao = {rotulo = "Voltar ao resumo", fazer = function() G.alternarJanela("resumo") end},
+  alternar = {rotulo = function() return "Tirar a escolhida" end, fazer = function()
+    local carteira, vendidos = aCarteira()
+    if selecionada and selecionada.compra and carteira[selecionada.compra] then
+      table.remove(carteira, selecionada.compra)
+    elseif selecionada and selecionada.venda and vendidos[selecionada.venda] then
+      table.remove(vendidos, selecionada.venda)
+    else
+      dizer("clique primeiro numa linha da carteira.")
+    end
+  end}},
+  {chave = "ajuda", rotulo = "Guia", oculta = true, semFiltro = true, semOrdem = true, montar = function()
+    return "Guia rápido\nGuia rápido do Goblinomics " .. G.VERSAO .. ". Role a lista para ler tudo. O botão Voltar, no alto, fecha.", linhasDaAjuda()
+  end},
+  {chave = "opcoes", rotulo = "Opções", oculta = true, painel = true, montar = function()
+    return "Opções\nAs escolhas valem para todos os seus personagens. Aviso: " .. (G.AVISO_DE_USO or "sem suporte e sem garantia; uso por sua conta e risco."), {}
+  end},
+}
+
+local function abaDe(chave)
+  for _, a in ipairs(ABAS) do if a.chave == chave then return a end end
+  return ABAS[1]
+end
+
+-- As abas da fileira; Guia e Opções abrem pelos botões do título.
+local ABAS_VISIVEIS = {}
+for _, a in ipairs(ABAS) do
+  if not a.oculta then ABAS_VISIVEIS[#ABAS_VISIVEIS + 1] = a end
+end
+
+-- ---- Desenho ----
+-- Duas aparências para a mesma janela. "jogo": a moldura, os botões e as abas padrão do próprio jogo.
+-- "lisa": retângulos escuros com contorno dourado, no estilo do site; é também a reserva quando algum
+-- modelo de moldura do jogo não existe neste cliente. A escolha fica em GoblinomicsOpcoes.pele.
+
+local COR = {
+  fundo = {0.04, 0.04, 0.05, 0.96}, faixa = {0.11, 0.095, 0.05, 1}, borda = {0.62, 0.50, 0.16, 1},
+  linha = {1, 1, 1, 0.035}, realce = {1, 1, 1, 0.08}, escolhida = {1, 0.82, 0, 0.20},
+  botao = {0.20, 0.16, 0.06, 1}, botaoAceso = {0.34, 0.27, 0.09, 1}, ouro = {1, 0.82, 0},
+  apagado = {0.62, 0.62, 0.62}, trilho = {1, 1, 1, 0.06}, cursor = {0.62, 0.50, 0.16, 0.9},
+}
+local LARGURA = 720
+-- Medidas que mudam com a aparência; preenchidas ao criar a janela.
+local P = {}
+local pele = "jogo"
+
+local function retangulo(pai, camada, cor)
+  local r = pai:CreateTexture(nil, camada)
+  r:SetColorTexture(cor[1], cor[2], cor[3], cor[4] or 1)
+  return r
+end
+
+-- Contorno de 1 pixel em volta do quadro.
+local function contornar(quadro, cor)
+  for _, lado in ipairs({{"TOPLEFT", "TOPRIGHT", true}, {"BOTTOMLEFT", "BOTTOMRIGHT", true},
+                         {"TOPLEFT", "BOTTOMLEFT", false}, {"TOPRIGHT", "BOTTOMRIGHT", false}}) do
+    local r = retangulo(quadro, "BORDER", cor)
+    r:SetPoint(lado[1])
+    r:SetPoint(lado[2])
+    if lado[3] then r:SetHeight(1) else r:SetWidth(1) end
+  end
+end
+
+local function texto(pai, fonte, cor)
+  local t = pai:CreateFontString(nil, "OVERLAY", fonte or "GameFontHighlightSmall")
+  if cor then t:SetTextColor(cor[1], cor[2], cor[3]) end
+  t:SetJustifyH("LEFT")
+  return t
+end
+
+-- Botão: o padrão do jogo na aparência "jogo"; liso com contorno dourado na outra.
+local function botao(pai, rotulo, largura, aoClicar)
+  local b
+  if pele == "jogo" then
+    b = CreateFrame("Button", nil, pai, "UIPanelButtonTemplate")
+    b:SetSize(largura, 22)
+    b:SetText(rotulo)
+    b.SetRotulo = function(self, novo) self:SetText(novo) end
+  else
+    b = CreateFrame("Button", nil, pai)
+    b:SetSize(largura, 24)
+    b.fundo = retangulo(b, "BACKGROUND", COR.botao)
+    b.fundo:SetAllPoints(b)
+    contornar(b, COR.borda)
+    b.rotulo = texto(b, "GameFontNormalSmall", COR.ouro)
+    b.rotulo:SetPoint("CENTER")
+    b.rotulo:SetText(rotulo)
+    b.SetRotulo = function(self, novo) self.rotulo:SetText(novo) end
+    b:SetScript("OnEnter", function(self) self.fundo:SetColorTexture(unpack(COR.botaoAceso)) end)
+    b:SetScript("OnLeave", function(self) self.fundo:SetColorTexture(unpack(COR.botao)) end)
+  end
+  b:SetScript("OnClick", aoClicar)
+  return b
+end
+
+local function desenharOpcoes()
+  local o, op = janela.opcoes, GoblinomicsOpcoes
+  o.dica:SetRotulo(op.dica == false and "Desligado" or "Ligado")
+  o.aviso:SetRotulo(op.aviso and "Ligado" or "Desligado")
+  o.vendedor:SetRotulo(op.vendedor == false and "Desligado" or "Ligado")
+  o.pele:SetRotulo(op.pele == "lisa" and "Lisa" or "Do jogo")
+end
+
+local CABECALHOS = {{chave = "nome", rotulo = "Item"}, {chave = "nivel", rotulo = "Nível"}, {chave = "qtd", rotulo = "À venda"},
+  {chave = "preco", rotulo = "Menor preço"}, {chave = "pct", rotulo = "x média"}}
+
+local function desenharLeilao()
+  local q = janela.leilao
+  local lista = categorias()
+  local maximo = math.max(0, #lista - LINHAS)
+  if rolagemCat > maximo then rolagemCat = maximo end
+  if rolagemCat < 0 then rolagemCat = 0 end
+  for k = 1, LINHAS do
+    local b, c = q.cats[k], lista[k + rolagemCat]
+    b.dados = c
+    if c then
+      local ativa = c.c == F.classe and c.s == F.sub and c.e == F.encaixe
+      b.rotulo:SetText((c.e and "        " or c.s and "    " or "") .. c.rotulo)
+      if ativa then
+        b.rotulo:SetTextColor(unpack(COR.ouro)); b.fundo:Show()
+      else
+        if c.s then b.rotulo:SetTextColor(unpack(COR.apagado)) else b.rotulo:SetTextColor(1, 1, 1) end
+        b.fundo:Hide()
+      end
+      b:Show()
+    else
+      b:Hide()
+    end
+  end
+  for k = 1, LINHAS do
+    local linha, e = q.linhas[k], linhasDaAba[k + deslocamento]
+    linha.dados = e
+    if e then
+      local textura = iconeDe(e.id)
+      if textura then linha.icone:SetTexture(textura); linha.icone:Show() else linha.icone:Hide() end
+      linha.nome:SetText((COR_DA_RARIDADE[e.raridade] or BRANCO) .. e.nome .. "|r")
+      pintarEstrela(linha, false)
+      linha.nivel:SetText(e.nivel > 0 and tostring(e.nivel) or "")
+      linha.qtd:SetText(numero(e.qtd))
+      linha.preco:SetText(moeda(e.preco))
+      if e.pct then
+        local pct = math.floor(e.pct + 0.5)
+        linha.pct:SetText((pct <= -10 and VERDE or pct >= 10 and "|cffff6060" or CINZA) .. (pct > 0 and "+" or "") .. pct .. "%|r")
+      else
+        linha.pct:SetText(CINZA .. "-|r")
+      end
+      if (k + deslocamento) % 2 == 0 then linha.zebra:Show() else linha.zebra:Hide() end
+      if e == selecionada then linha.fundo:Show() else linha.fundo:Hide() end
+      linha:Show()
+    else
+      linha:Hide()
+    end
+  end
+  for _, b in ipairs(q.cabecalhos) do
+    local ativo = b.chave == F.ordem
+    b.rotulo:SetText(b.texto .. (ativo and (F.sentido == 1 and " ^" or " v") or ""))
+    if ativo then b.rotulo:SetTextColor(1, 1, 1) else b.rotulo:SetTextColor(unpack(COR.ouro)) end
+  end
+  q.raridade:SetRotulo(RARIDADES[F.raridade] or RARIDADES[0])
+  if #linhasDaAba == 0 then q.vazio:Show() else q.vazio:Hide() end
+end
+
+local function desenhar()
+  if not janela then return end
+  local aba = abaDe(abaAtual)
+  janela.marcarAbas()
+  local titulos = type(aba.colunas) == "function" and aba.colunas() or aba.colunas
+  local o = podeOrdenar and ordemDasAbas[abaAtual]
+  for k = 1, 3 do
+    janela.colunas[k]:SetText((titulos and titulos[k] or "") .. ((o and o.coluna == k) and (o.sentido == 1 and " ^" or " v") or ""))
+  end
+  local noLeilao = aba.leilao and janela.leilao ~= nil
+  if janela.leilao then
+    if noLeilao then janela.leilao:Show() else janela.leilao:Hide() end
+  end
+  if aba.painel then
+    for k = 1, LINHAS do janela.linhas[k]:Hide() end
+    janela.trilho:Hide(); janela.cursor:Hide()
+    janela.pagina:SetText("Goblinomics " .. G.VERSAO)
+    janela.acao:Hide(); janela.alternar:Hide()
+    if janela.alternar2 then janela.alternar2:Hide() end
+    janela.opcoes:Show()
+    desenharOpcoes()
+    return
+  end
+  janela.opcoes:Hide()
+  local maximo = math.max(0, #linhasDaAba - LINHAS)
+  if deslocamento > maximo then deslocamento = maximo end
+  if deslocamento < 0 then deslocamento = 0 end
+  for k = 1, LINHAS do
+    local linha, dados = janela.linhas[k], linhasDaAba[k + deslocamento]
+    -- Na aba Leilão quem mostra os resultados são as linhas dela.
+    if noLeilao then dados = nil end
+    linha.dados = dados
+    if dados then
+      local textura = dados.id and iconeDe(dados.id)
+      if textura then linha.icone:SetTexture(textura); linha.icone:Show() else linha.icone:Hide() end
+      -- Título de seção e linha só de texto ocupam a largura toda; as outras dividem com as colunas.
+      local larga = dados.titulo or not (dados.meio or dados.dir)
+      linha.esq:ClearAllPoints()
+      linha.esq:SetPoint("LEFT", (dados.titulo or not dados.id) and 6 or 28, 0)
+      linha.esq:SetWidth(larga and 660 or (dados.id and 280 or 302))
+      linha.esq:SetText(dados.titulo and (OURO .. dados.titulo .. "|r") or (dados.esq or ""))
+      pintarEstrela(linha, false)
+      linha.meio:SetText(dados.meio or "")
+      linha.dir:SetText(dados.dir or "")
+      if dados.titulo then
+        linha.zebra:Hide(); linha.regua:Show()
+      else
+        linha.regua:Hide()
+        if (k + deslocamento) % 2 == 0 then linha.zebra:Show() else linha.zebra:Hide() end
+      end
+      if dados == selecionada then linha.fundo:Show() else linha.fundo:Hide() end
+      linha:Show()
+    else
+      linha:Hide()
+    end
+  end
+  -- Barra de rolagem: só aparece quando há mais linhas do que cabem.
+  if maximo > 0 then
+    local trilho = LINHAS * ALTURA
+    local tamanho = math.max(24, trilho * LINHAS / #linhasDaAba)
+    janela.cursor:SetHeight(tamanho)
+    janela.cursor:ClearAllPoints()
+    janela.cursor:SetPoint("TOPRIGHT", janela, "TOPRIGHT", -P.margem + 6, P.topo - (trilho - tamanho) * deslocamento / maximo)
+    janela.trilho:Show(); janela.cursor:Show()
+    janela.pagina:SetText(string.format("%d-%d de %d", deslocamento + 1, math.min(deslocamento + LINHAS, #linhasDaAba), #linhasDaAba))
+  else
+    janela.trilho:Hide(); janela.cursor:Hide()
+    janela.pagina:SetText(noLeilao and (#linhasDaAba .. (#linhasDaAba == 1 and " item" or " itens")) or "")
+  end
+  if noLeilao then
+    local ok, erro = pcall(desenharLeilao)
+    if not ok and not janela.leilao.avisou then
+      janela.leilao.avisou = true
+      dizer("a aba Leilão falhou ao desenhar: " .. tostring(erro))
+    end
+  end
+  if janela.vazio then
+    local aba2 = aba
+    if #linhasDaAba == 0 and not (aba2.leilao or aba2.painel) then
+      janela.vazio:SetText(filtroAtual ~= "" and ("Nenhuma linha com \"" .. filtroAtual .. "\". Apague o filtro para ver tudo.")
+        or "Nada para mostrar aqui agora.")
+      janela.vazio:Show()
+    else
+      janela.vazio:Hide()
+    end
+  end
+  -- Os botões do título mostram como voltar quando o Guia ou as Opções estão abertos.
+  if janela.botaoAjuda then janela.botaoAjuda:SetRotulo(abaAtual == "ajuda" and "Voltar" or "Guia") end
+  if janela.botaoOpcoes then janela.botaoOpcoes:SetRotulo(abaAtual == "opcoes" and "Voltar" or "Opções") end
+  if aba.acao and (not aba.acao.visivel or aba.acao.visivel()) then
+    local rotulo = aba.acao.rotulo
+    janela.acao:SetRotulo(type(rotulo) == "function" and rotulo() or rotulo); janela.acao:Show()
+    -- Botão que age sobre a linha escolhida fica apagado enquanto nada foi escolhido.
+    local precisa = aba.acao.precisaDeEscolha
+    if type(precisa) == "function" then precisa = precisa() end
+    janela.acao:SetAlpha((precisa and not selecionada) and 0.45 or 1)
+  else
+    janela.acao:Hide()
+  end
+  if aba.alternar and (not aba.alternar.visivel or aba.alternar.visivel()) then
+    janela.alternar:SetRotulo(aba.alternar.rotulo())
+    -- Sem o botão de ação ao lado, o de alternar ocupa o canto.
+    janela.alternar:ClearAllPoints()
+    if aba.acao and (not aba.acao.visivel or aba.acao.visivel()) then janela.alternar:SetPoint("LEFT", janela.acao, "RIGHT", 8, 0) else janela.alternar:SetPoint("BOTTOMLEFT", P.margem, P.rodape) end
+    janela.alternar:Show()
+  else
+    janela.alternar:Hide()
+  end
+  if aba.alternar2 and janela.alternar2 and (not aba.alternar2.visivel or aba.alternar2.visivel()) then
+    janela.alternar2:SetRotulo(aba.alternar2.rotulo())
+    janela.alternar2:Show()
+  elseif janela.alternar2 then
+    janela.alternar2:Hide()
+  end
+end
+
+local function montar()
+  local aba = abaDe(abaAtual)
+  local ok, cabecalho, linhas = pcall(aba.montar)
+  if not ok then
+    dizer("a aba " .. aba.rotulo .. " falhou: " .. tostring(cabecalho))
+    cabecalho, linhas = "Esta aba deu erro; a mensagem está no chat.", {}
+  end
+  linhasCruas = linhas or {}
+  local chave, resto = string.match(cabecalho or "", "^(.-)\n(.*)$")
+  if not chave then chave, resto = "", cabecalho or "" end
+  destaqueAtual, cabecalhoInteiro = chave, resto
+  -- Com destaque, a explicação fica numa linha só, abaixo dele; sem destaque, usa as duas linhas.
+  janela.destaque:SetText(chave)
+  janela.cabecalho:ClearAllPoints()
+  janela.cabecalho:SetPoint("TOPLEFT", P.margem + 4, P.topo + 50 - (chave ~= "" and 16 or 0))
+  janela.cabecalho:SetHeight(chave ~= "" and 12 or 26)
+  local curto, cortado = encurtar(resto, chave ~= "" and 100 or nil)
+  janela.cabecalho:SetText(curto)
+  janela.cabecalhoCortado = cortado
+  janela.estado:SetText(textoDoEstado())
+  local comFiltro = not (aba.leilao or aba.painel or aba.semFiltro)
+  if janela.filtro then
+    if comFiltro then janela.filtro:Show() else janela.filtro:Hide() end
+  end
+  podeOrdenar = not (aba.leilao or aba.painel or aba.semOrdem)
+  linhasDaAba = ordenar(comFiltro and filtrar(linhasCruas) or linhasCruas)
+  desenhar()
+end
+
+-- O cabeçalho inteiro da aba aberta (o da tela pode estar encurtado); usado pelo teste fora do jogo.
+G.cabecalhoInteiro = function() return (destaqueAtual ~= "" and (semCores(destaqueAtual) .. " ") or "") .. cabecalhoInteiro end
+
+-- Redesenha sem remontar: mantém a linha escolhida (o rótulo dos botões pode ter mudado).
+G.redesenharJanela = function() desenhar() end
+
+G.remontarJanela = function()
+  selecionada = nil
+  montar()
+end
+
+local function trocarAba(chave)
+  abaAtual, deslocamento, selecionada = chave, 0, nil
+  -- O filtro por nome vale para a aba em que foi digitado.
+  filtroAtual = ""
+  if janela.filtro then janela.filtro:SetText("") end
+  montar()
+end
+
+-- Guia e Opções abrem pelos botões do título; clicar de novo volta à aba em que se estava.
+local abaAnterior = "resumo"
+local function abrirOculta(chave)
+  if abaAtual == chave then
+    trocarAba(abaAnterior)
+  else
+    if not abaDe(abaAtual).oculta then abaAnterior = abaAtual end
+    trocarAba(chave)
+  end
+end
+
+local function criarLinha(k)
+  local linha = CreateFrame("Button", nil, janela)
+  linha:SetSize(LARGURA - 2 * P.margem - 10, ALTURA)
+  linha:SetPoint("TOPLEFT", P.margem, P.topo - (k - 1) * ALTURA)
+  linha.zebra = retangulo(linha, "BACKGROUND", COR.linha)
+  linha.zebra:SetAllPoints(linha)
+  linha.fundo = retangulo(linha, "BORDER", COR.escolhida)
+  linha.fundo:SetAllPoints(linha)
+  linha.fundo:Hide()
+  -- Risco dourado sob os títulos de seção.
+  linha.regua = retangulo(linha, "BORDER", {COR.borda[1], COR.borda[2], COR.borda[3], 0.5})
+  linha.regua:SetPoint("BOTTOMLEFT")
+  linha.regua:SetPoint("BOTTOMRIGHT")
+  linha.regua:SetHeight(1)
+  linha.regua:Hide()
+  local realce = retangulo(linha, "HIGHLIGHT", COR.realce)
+  realce:SetAllPoints(linha)
+  linha.icone = linha:CreateTexture(nil, "ARTWORK")
+  linha.icone:SetSize(18, 18)
+  linha.icone:SetPoint("LEFT", 4, 0)
+  -- Sem a moldura cinza que vem nos ícones do jogo.
+  linha.icone:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+  linha.esq = texto(linha, "GameFontHighlight")
+  linha.esq:SetPoint("LEFT", 28, 0)
+  linha.esq:SetWidth(280)
+  linha.meio = texto(linha, "GameFontHighlight")
+  linha.meio:SetPoint("LEFT", 312, 0)
+  linha.meio:SetWidth(146)
+  linha.meio:SetJustifyH("RIGHT")
+  linha.dir = texto(linha, "GameFontHighlightSmall")
+  linha.dir:SetPoint("LEFT", 474, 0)
+  linha.dir:SetWidth(188)
+  criarEstrela(linha, function()
+    if abaAtual == "resumo" then G.remontarJanela() else desenhar() end
+  end):SetPoint("RIGHT", -3, 0)
+  for _, t in ipairs({linha.esq, linha.meio, linha.dir}) do
+    if t.SetWordWrap then t:SetWordWrap(false) end
+  end
+  linha:SetScript("OnEnter", function(self)
+    local dados = self.dados
+    pintarEstrela(self, true)
+    if not dados or (not dados.id and not dados.dica) then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    -- Dicas largas (a conta de uma rota, por exemplo) não podem passar da borda da tela.
+    if GameTooltip.SetClampedToScreen then GameTooltip:SetClampedToScreen(true) end
+    if dados.dica then
+      dados.dica(GameTooltip)
+    else
+      -- A dica do próprio item, que já traz as linhas do Goblinomics.
+      local ok = pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. dados.id)
+      if not ok then GameTooltip:AddLine(nome(dados.id)) end
+    end
+    GameTooltip:Show()
+  end)
+  linha:SetScript("OnLeave", function(self) GameTooltip:Hide(); pintarEstrela(self, mouseNaEstrela(self)) end)
+  if linha.RegisterForClicks then linha:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+  linha:SetScript("OnClick", function(self, botao)
+    if self.dados and (self.dados.id or self.dados.escolhivel) then
+      if botao == "RightButton" and not self.dados.id then return end
+      if self.dados.aoClicar then
+        self.dados.aoClicar()
+        G.remontarJanela()
+        return
+      end
+      if botao == "RightButton" then
+        -- Clique direito: favorito. No Resumo a lista muda, então é remontada.
+        alternarFavorito(self.dados.id)
+        if abaAtual == "resumo" then G.remontarJanela() else desenhar() end
+        return
+      end
+      -- Clicar de novo na escolhida desfaz a escolha.
+      selecionada = (selecionada ~= self.dados) and self.dados or nil
+      desenhar()
+    end
+  end)
+  return linha
+end
+
+-- Caixa de texto: a padrão do jogo; se o modelo faltar, uma lisa.
+local function caixa(pai, largura, letras, numerica)
+  local ok, e = pcall(CreateFrame, "EditBox", nil, pai, "InputBoxTemplate")
+  if not ok or not e then
+    e = CreateFrame("EditBox", nil, pai)
+    retangulo(e, "BACKGROUND", COR.botao):SetAllPoints(e)
+    contornar(e, COR.borda)
+    if e.SetTextInsets then e:SetTextInsets(4, 4, 0, 0) end
+  end
+  e:SetSize(largura, 20)
+  e:SetAutoFocus(false)
+  e:SetFontObject("GameFontHighlightSmall")
+  e:SetMaxLetters(letras)
+  if numerica and e.SetNumeric then e:SetNumeric(true) end
+  e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  return e
+end
+
+-- A aba Leilão: busca e filtros em cima, categorias à esquerda, resultados à direita.
+local function criarLeilao()
+  local largura = LARGURA - 2 * P.margem - 10
+  local LATERAL, X = 150, 158
+  local q = CreateFrame("Frame", nil, janela)
+  q:SetPoint("TOPLEFT", P.margem, P.topo)
+  q:SetSize(largura, LINHAS * ALTURA)
+
+  local function refazer()
+    deslocamento = 0
+    if janela:IsShown() and abaAtual == "leilao" then montar() end
+  end
+
+  -- Linha de busca e filtros.
+  local rotuloBusca = texto(q, "GameFontNormalSmall", COR.ouro)
+  rotuloBusca:SetPoint("TOPLEFT", 2, 42)
+  rotuloBusca:SetText("Buscar")
+  q.busca = caixa(q, 164, 40)
+  q.busca:SetPoint("TOPLEFT", 54, 46)
+  q.busca:SetScript("OnTextChanged", function(self)
+    F.texto = self:GetText() or ""
+    refazer()
+  end)
+  local rotuloNivel = texto(q, "GameFontNormalSmall", COR.ouro)
+  rotuloNivel:SetPoint("TOPLEFT", 234, 42)
+  rotuloNivel:SetText("Nível")
+  q.de = caixa(q, 28, 2, true)
+  q.de:SetPoint("TOPLEFT", 276, 46)
+  q.de:SetScript("OnTextChanged", function(self)
+    local n = tonumber(self:GetText())
+    F.de = (n and n > 0) and n or nil
+    refazer()
+  end)
+  local rotuloAte = texto(q, "GameFontHighlightSmall", COR.apagado)
+  rotuloAte:SetPoint("TOPLEFT", 310, 42)
+  rotuloAte:SetText("a")
+  q.ate = caixa(q, 28, 2, true)
+  q.ate:SetPoint("TOPLEFT", 326, 46)
+  q.ate:SetScript("OnTextChanged", function(self)
+    local n = tonumber(self:GetText())
+    F.ate = (n and n > 0) and n or nil
+    refazer()
+  end)
+  q.raridade = botao(q, RARIDADES[0], 150, function()
+    F.raridade = PROXIMA_RARIDADE[F.raridade] or 0
+    refazer()
+  end)
+  q.raridade:SetPoint("TOPLEFT", 368, 47)
+  local limpar = botao(q, "Limpar", 70, function()
+    F.texto, F.classe, F.sub, F.encaixe, F.raridade, F.de, F.ate = "", nil, nil, nil, 0, nil, nil
+    rolagemCat = 0
+    q.busca:SetText(""); q.de:SetText(""); q.ate:SetText("")
+    q.busca:ClearFocus(); q.de:ClearFocus(); q.ate:ClearFocus()
+    refazer()
+  end)
+  limpar:SetPoint("LEFT", q.raridade, "RIGHT", 6, 0)
+
+  -- Categorias, com rolagem própria.
+  local lateral = CreateFrame("Frame", nil, q)
+  lateral:SetPoint("TOPLEFT", 0, 0)
+  lateral:SetSize(LATERAL, LINHAS * ALTURA)
+  retangulo(lateral, "BACKGROUND", COR.linha):SetAllPoints(lateral)
+  lateral:EnableMouseWheel(true)
+  lateral:SetScript("OnMouseWheel", function(_, sentido)
+    rolagemCat = rolagemCat - sentido * 3
+    desenhar()
+  end)
+  q.cats = {}
+  for k = 1, LINHAS do
+    local b = CreateFrame("Button", nil, lateral)
+    b:SetSize(LATERAL, ALTURA)
+    b:SetPoint("TOPLEFT", 0, -(k - 1) * ALTURA)
+    b.fundo = retangulo(b, "BORDER", COR.escolhida)
+    b.fundo:SetAllPoints(b)
+    b.fundo:Hide()
+    retangulo(b, "HIGHLIGHT", COR.realce):SetAllPoints(b)
+    b.rotulo = texto(b, "GameFontHighlightSmall")
+    b.rotulo:SetPoint("LEFT", 6, 0)
+    b.rotulo:SetWidth(LATERAL - 10)
+    if b.rotulo.SetWordWrap then b.rotulo:SetWordWrap(false) end
+    b:SetScript("OnClick", function(self)
+      local c = self.dados
+      if not c then return end
+      -- Clicar de novo na categoria aberta (sem subcategoria escolhida) fecha-a.
+      -- O mesmo vale para a subcategoria aberta sem encaixe escolhido.
+      if c.c ~= nil and c.s == nil and F.classe == c.c and F.sub == nil then
+        F.classe, F.sub, F.encaixe = nil, nil, nil
+      elseif c.s ~= nil and c.e == nil and F.classe == c.c and F.sub == c.s and F.encaixe == nil then
+        F.sub, F.encaixe = nil, nil
+      else
+        F.classe, F.sub, F.encaixe = c.c, c.s, c.e
+      end
+      refazer()
+    end)
+    q.cats[k] = b
+  end
+
+  -- Títulos das colunas: clicar ordena; clicar de novo inverte.
+  local COLUNAS = {{28, 188, "LEFT"}, {236, 40, "CENTER"}, {280, 54, "RIGHT"}, {338, 104, "RIGHT"}, {446, 70, "RIGHT"}}
+  q.cabecalhos = {}
+  for k, c in ipairs(CABECALHOS) do
+    local col = COLUNAS[k]
+    local b = CreateFrame("Button", nil, q)
+    b:SetSize(col[2], 16)
+    b:SetPoint("TOPLEFT", X + col[1], 19)
+    b.rotulo = texto(b, "GameFontNormalSmall", COR.ouro)
+    b.rotulo:SetAllPoints(b)
+    b.rotulo:SetJustifyH(col[3])
+    b.chave, b.texto = c.chave, c.rotulo
+    b:SetScript("OnClick", function(self)
+      if F.ordem == self.chave then
+        F.sentido = -F.sentido
+      else
+        -- Nome e variação começam do menor; nível, quantidade e preço também.
+        F.ordem, F.sentido = self.chave, 1
+      end
+      refazer()
+    end)
+    q.cabecalhos[k] = b
+  end
+
+  -- Resultados.
+  q.linhas = {}
+  for k = 1, LINHAS do
+    local linha = CreateFrame("Button", nil, q)
+    linha:SetSize(largura - X, ALTURA)
+    linha:SetPoint("TOPLEFT", X, -(k - 1) * ALTURA)
+    linha.zebra = retangulo(linha, "BACKGROUND", COR.linha)
+    linha.zebra:SetAllPoints(linha)
+    linha.fundo = retangulo(linha, "BORDER", COR.escolhida)
+    linha.fundo:SetAllPoints(linha)
+    linha.fundo:Hide()
+    retangulo(linha, "HIGHLIGHT", COR.realce):SetAllPoints(linha)
+    linha.icone = linha:CreateTexture(nil, "ARTWORK")
+    linha.icone:SetSize(18, 18)
+    linha.icone:SetPoint("LEFT", 4, 0)
+    linha.icone:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    local campos = {"nome", "nivel", "qtd", "preco", "pct"}
+    for n, campo in ipairs(campos) do
+      local col = COLUNAS[n]
+      local t = texto(linha, n == 1 and "GameFontHighlight" or "GameFontHighlightSmall")
+      t:SetPoint("LEFT", col[1], 0)
+      t:SetWidth(col[2])
+      t:SetJustifyH(col[3])
+      if t.SetWordWrap then t:SetWordWrap(false) end
+      linha[campo] = t
+    end
+    criarEstrela(linha, function() desenhar() end):SetPoint("LEFT", 219, 0)
+    linha:SetScript("OnEnter", function(self)
+      if not self.dados then return end
+      pintarEstrela(self, true)
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      local ok = pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. self.dados.id)
+      if not ok then GameTooltip:AddLine(self.dados.nome) end
+      GameTooltip:Show()
+    end)
+    linha:SetScript("OnLeave", function(self) GameTooltip:Hide(); pintarEstrela(self, mouseNaEstrela(self)) end)
+    if linha.RegisterForClicks then linha:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    linha:SetScript("OnClick", function(self, botao)
+      if self.dados then
+        if botao == "RightButton" then
+          alternarFavorito(self.dados.id)
+        else
+          selecionada = self.dados
+        end
+        desenhar()
+      end
+    end)
+    q.linhas[k] = linha
+  end
+  q.vazio = texto(q, "GameFontHighlight", COR.apagado)
+  q.vazio:SetPoint("TOPLEFT", X + 8, -8)
+  q.vazio:SetText("Nenhum item à venda com esses filtros.")
+  q.vazio:Hide()
+  q:SetScript("OnHide", function()
+    q.busca:ClearFocus(); q.de:ClearFocus(); q.ate:ClearFocus()
+  end)
+  q:Hide()
+  return q
+end
+
+-- A aba Opções: o que antes era um painel à parte.
+-- ---- Ponte com o site ----
+-- O site guarda favoritos, lista e carteira no navegador e os exporta num código de texto ("GBX1:" + JSON em
+-- base64). O addon lê esse código (por ora, os favoritos) e gera o dele, com os favoritos e as habilidades
+-- lidas do jogo, para colar no site. Sem servidor e sem conta: é copiar e colar.
+local MARCA_DO_CODIGO = "GBX1:"
+local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+local function paraBase64(s)
+  local saida = {}
+  for i = 1, #s, 3 do
+    local a, b, c = string.byte(s, i, i + 2)
+    local n = a * 65536 + (b or 0) * 256 + (c or 0)
+    local c1, c2, c3, c4 = math.floor(n / 262144) % 64, math.floor(n / 4096) % 64, math.floor(n / 64) % 64, n % 64
+    saida[#saida + 1] = string.sub(B64, c1 + 1, c1 + 1) .. string.sub(B64, c2 + 1, c2 + 1)
+      .. (b and string.sub(B64, c3 + 1, c3 + 1) or "=") .. (c and string.sub(B64, c4 + 1, c4 + 1) or "=")
+  end
+  return table.concat(saida)
+end
+
+local function deBase64(s)
+  s = string.gsub(s, "[^%w%+/]", "")
+  local saida = {}
+  for i = 1, #s, 4 do
+    local n, quantos = 0, 0
+    for k = 0, 3 do
+      local letra = string.sub(s, i + k, i + k)
+      local v = letra ~= "" and string.find(B64, letra, 1, true)
+      n = n * 64 + (v and v - 1 or 0)
+      if v then quantos = quantos + 1 end
+    end
+    local a, b, c = math.floor(n / 65536) % 256, math.floor(n / 256) % 256, n % 256
+    saida[#saida + 1] = (quantos >= 4 and string.char(a, b, c)) or (quantos == 3 and string.char(a, b))
+      or (quantos == 2 and string.char(a)) or ""
+  end
+  return table.concat(saida)
+end
+
+-- Leitor de JSON, só o necessário para o código do site. Dá erro em texto malformado.
+local function lerJSON(s)
+  local p = 1
+  local valor
+  local function espaco() p = string.find(s, "%S", p) or (#s + 1) end
+  local function texto()
+    local partes = {}
+    p = p + 1
+    while true do
+      local letra = string.sub(s, p, p)
+      if letra == "" then error("texto sem fim") end
+      if letra == '"' then p = p + 1; return table.concat(partes) end
+      if letra == "\\" then
+        local e = string.sub(s, p + 1, p + 1)
+        if e == "u" then
+          partes[#partes + 1] = "?"; p = p + 6
+        else
+          partes[#partes + 1] = (e == "n" and "\n") or (e == "t" and "\t") or e; p = p + 2
+        end
+      else
+        local fim = string.find(s, '["\\]', p)
+        if not fim then error("texto sem fim") end
+        partes[#partes + 1] = string.sub(s, p, fim - 1); p = fim
+      end
+    end
+  end
+  function valor()
+    espaco()
+    local letra = string.sub(s, p, p)
+    if letra == "{" then
+      local t = {}
+      p = p + 1; espaco()
+      if string.sub(s, p, p) == "}" then p = p + 1; return t end
+      while true do
+        espaco()
+        if string.sub(s, p, p) ~= '"' then error("chave") end
+        local chave = texto()
+        espaco()
+        if string.sub(s, p, p) ~= ":" then error("dois-pontos") end
+        p = p + 1
+        t[chave] = valor()
+        espaco()
+        local d = string.sub(s, p, p); p = p + 1
+        if d == "}" then return t elseif d ~= "," then error("objeto") end
+      end
+    elseif letra == "[" then
+      local t = {}
+      p = p + 1; espaco()
+      if string.sub(s, p, p) == "]" then p = p + 1; return t end
+      while true do
+        t[#t + 1] = valor()
+        espaco()
+        local d = string.sub(s, p, p); p = p + 1
+        if d == "]" then return t elseif d ~= "," then error("lista") end
+      end
+    elseif letra == '"' then
+      return texto()
+    elseif string.sub(s, p, p + 3) == "true" then p = p + 4; return true
+    elseif string.sub(s, p, p + 4) == "false" then p = p + 5; return false
+    elseif string.sub(s, p, p + 3) == "null" then p = p + 4; return nil
+    end
+    local numero = string.match(s, "^-?[%d%.eE%+%-]+", p)
+    if not numero or not tonumber(numero) then error("valor") end
+    p = p + #numero
+    return tonumber(numero)
+  end
+  return valor()
+end
+
+-- Do jogo para o site: favoritos, habilidades lidas do jogo, a lista de compras (por receita, como a da página)
+-- e a carteira com as vendas (a anotação automática do jogo é a fonte). No formato que o site lê.
+local function codigoParaOSite()
+  local ids = {}
+  for id in pairs(favoritos()) do ids[#ids + 1] = string.format("%d", id) end
+  table.sort(ids, function(a, b) return tonumber(a) < tonumber(b) end)
+  local habilidades = {}
+  for id in pairs(D.guia or {}) do
+    local nivel, _, fonte = minhaHabilidade(id)
+    if nivel and fonte == "jogo" then habilidades[#habilidades + 1] = string.format('"%d":%d', id, nivel) end
+  end
+  table.sort(habilidades)
+  local naLista = {}
+  for item, vezes in pairs(aLista()) do
+    local f = D.fab and D.fab[item]
+    if f and f.r and type(vezes) == "number" and vezes >= 1 then naLista[#naLista + 1] = string.format('"%d":%d', f.r, vezes) end
+  end
+  table.sort(naLista)
+  local carteira, vendidos = aCarteira()
+  local compras, vendas = {}, {}
+  for _, c in ipairs(carteira) do compras[#compras + 1] = string.format('{"id":%d,"q":%d,"pago":%d}', c.id, c.q, c.pago) end
+  for k = #vendidos, 1, -1 do
+    local v = vendidos[k]
+    -- A página pede o custo; venda sem compra anotada não vai. "vendido" é o preço cheio, antes da taxa.
+    if v.pago then
+      local quando = (date and v.t and v.t > 0) and date("!%Y-%m-%dT%H:%M:%SZ", v.t) or ""
+      vendas[#vendas + 1] = string.format('{"id":%d,"q":%d,"pago":%d,"vendido":%d,"liquido":%d,"quando":"%s"}',
+        v.id, v.q, v.pago, math.floor(v.vendi / (1 - TAXA) + 0.5), v.vendi, quando)
+    end
+  end
+  local json = '{"origem":"jogo","favoritos":[' .. table.concat(ids, ",") .. '],"habilidade":{' .. table.concat(habilidades, ",")
+    .. '},"lista":{' .. table.concat(naLista, ",") .. '},"carteira":[' .. table.concat(compras, ",") .. '],"vendidos":[' .. table.concat(vendas, ",") .. "]}"
+  return MARCA_DO_CODIGO .. paraBase64(json), #ids, #habilidades, #naLista, #compras
+end
+
+-- Do site para o jogo: troca os favoritos e a lista de compras do addon pelos do código. A carteira não vem do
+-- site: a do jogo é anotada sozinha e é a que vale. Devolve quantos favoritos e quantas receitas vieram, ou nil e o motivo.
+local function usarCodigoDoSite(codigo)
+  codigo = string.gsub(codigo or "", "%s", "")
+  if string.sub(codigo, 1, #MARCA_DO_CODIGO) ~= MARCA_DO_CODIGO then return nil, "Esse código não é do Goblinomics." end
+  local ok, dados = pcall(function() return lerJSON(deBase64(string.sub(codigo, #MARCA_DO_CODIGO + 1))) end)
+  if not ok or type(dados) ~= "table" then return nil, "Não consegui ler esse código. Copie de novo no site." end
+  if type(dados.favoritos) ~= "table" then return nil, "Esse código não traz favoritos." end
+  local velhos, novos, n = favoritos(), {}, 0
+  for _, id in ipairs(dados.favoritos) do
+    if type(id) == "number" and id > 0 and id == math.floor(id) then
+      id = math.floor(id)
+      local i = D.itens[id]
+      novos[id] = velhos[id] or {p = i and i.m or nil, t = agora()}
+      n = n + 1
+    end
+  end
+  GoblinomicsOpcoes.favoritos = novos
+  local receitasVindas = 0
+  if type(dados.lista) == "table" then
+    -- A lista da página é por receita; a do addon, pelo item fabricado.
+    local itemDaReceita = {}
+    for item, f in pairs(D.fab or {}) do if f.r then itemDaReceita[f.r] = item end end
+    local lista = {}
+    for receita, vezes in pairs(dados.lista) do
+      local item = itemDaReceita[tonumber(receita) or -1]
+      if item and type(vezes) == "number" and vezes >= 1 then
+        lista[item] = math.floor(vezes)
+        receitasVindas = receitasVindas + 1
+      end
+    end
+    GoblinomicsOpcoes.lista = lista
+  end
+  return n, receitasVindas
+end
+G.codigoParaOSite, G.usarCodigoDoSite = codigoParaOSite, usarCodigoDoSite
+
+local function criarOpcoes()
+  local o = CreateFrame("Frame", nil, janela)
+  o:SetPoint("TOPLEFT", P.margem + 4, P.topo + 12)
+  o:SetSize(LARGURA - 2 * P.margem - 8, LINHAS * ALTURA + 12)
+  local function opcao(k, rotuloDoBotao, titulo, explicacao, aoClicar)
+    local b = botao(o, rotuloDoBotao, 110, function() aoClicar(); desenharOpcoes() end)
+    b:SetPoint("TOPLEFT", 0, -(k - 1) * 36)
+    local t = texto(o, "GameFontHighlight")
+    t:SetPoint("LEFT", b, "RIGHT", 12, 6)
+    t:SetText(titulo)
+    local e = texto(o, "GameFontHighlightSmall", COR.apagado)
+    e:SetPoint("LEFT", b, "RIGHT", 12, -7)
+    e:SetText(explicacao)
+    return b
+  end
+  o.dica = opcao(1, "", "Dados na dica do item", "As linhas do Goblinomics ao passar o mouse num item.",
+    function() GoblinomicsOpcoes.dica = GoblinomicsOpcoes.dica == false end)
+  o.aviso = opcao(2, "", "Aviso de preços velhos", "O botão no alto da tela quando os preços carregados passam de 1h15.",
+    function() if G.alternarAviso then G.alternarAviso() end end)
+  o.vendedor = opcao(3, "", "Aviso no vendedor", "Ao abrir um vendedor NPC, lista no chat o que ele vende que rende no leilão.",
+    function() GoblinomicsOpcoes.vendedor = GoblinomicsOpcoes.vendedor == false end)
+  o.pele = opcao(4, "", "Aparência da janela", "Do jogo: moldura e botões padrão. Lisa: escura e dourada, como o site. Vale ao recarregar.",
+    function() GoblinomicsOpcoes.pele = GoblinomicsOpcoes.pele == "lisa" and "jogo" or "lisa" end)
+  opcao(5, "Diagnóstico", "O que este cliente do jogo oferece", "Para enviar ao desenvolvedor quando algo não funcionar.", function()
+    if o.textoDiag:IsShown() then
+      o.textoDiag:Hide()
+    else
+      o.textoDiag:SetText(G.diagnostico and G.diagnostico() or "indisponível")
+      o.textoDiag:Show()
+    end
+  end)
+  opcao(6, "Site e jogo", "Favoritos, lista, carteira e habilidades entre o site e o jogo",
+    "Abre a caixa de código: gerar o do jogo para colar no site, ou usar um código gerado no site.", function()
+    if o.ponte:IsShown() then o.ponte:Hide() else o.ponte:Show() end
+  end)
+  o.ponte = CreateFrame("Frame", nil, o)
+  o.ponte:SetPoint("TOPLEFT", 0, -6 * 36 + 2)
+  o.ponte:SetSize(LARGURA - 2 * P.margem - 8, 44)
+  o.codigo = caixa(o.ponte, 396, 0)
+  o.codigo:SetPoint("TOPLEFT", 6, 0)
+  o.avisoPonte = texto(o.ponte, "GameFontHighlightSmall", COR.apagado)
+  o.avisoPonte:SetPoint("TOPLEFT", 0, -24)
+  o.avisoPonte:SetWidth(LARGURA - 2 * P.margem - 8)
+  o.avisoPonte:SetText("No site, o código fica na aba Lista, quadro \"Outro aparelho\".")
+  o.gerarCodigo = botao(o.ponte, "Gerar o do jogo", 120, function()
+    local codigo, nFavoritos, nHabilidades, nLista, nCarteira = codigoParaOSite()
+    o.codigo:SetText(codigo)
+    o.codigo:SetFocus()
+    if o.codigo.HighlightText then o.codigo:HighlightText() end
+    o.avisoPonte:SetText(nFavoritos .. " favoritos, " .. nHabilidades .. " habilidades, " .. nLista .. " receitas da lista e " .. nCarteira
+      .. " compras da carteira. Ctrl+C e, no site, cole em \"Outro aparelho\" e \"Usar este código\".")
+  end)
+  o.gerarCodigo:SetPoint("LEFT", o.codigo, "RIGHT", 8, 0)
+  o.usarCodigo = botao(o.ponte, "Usar o do site", 120, function()
+    local n, outro = usarCodigoDoSite(o.codigo:GetText())
+    o.codigo:ClearFocus()
+    o.avisoPonte:SetText(n and (n .. " favoritos trazidos do site e " .. outro .. " receitas na lista de compras. A carteira do jogo não muda.") or outro)
+  end)
+  o.usarCodigo:SetPoint("LEFT", o.gerarCodigo, "RIGHT", 6, 0)
+  o.ponte:Hide()
+  o.textoDiag = texto(o, "GameFontHighlightSmall")
+  o.textoDiag:SetPoint("TOPLEFT", 0, -6 * 36 - 48)
+  o.textoDiag:SetWidth(LARGURA - 2 * P.margem - 8)
+  if o.textoDiag.SetWordWrap then o.textoDiag:SetWordWrap(true) end
+  o.textoDiag:Hide()
+  o:Hide()
+  return o
+end
+
+-- Tamanho: a janela inteira aumenta ou diminui (escala), mantendo o canto de cima à esquerda no lugar.
+-- A escolha fica em GoblinomicsOpcoes.escala.
+local ESCALA_MIN, ESCALA_MAX = 0.6, 1.8
+
+local function aplicarEscala(escala, esquerda, topo)
+  escala = math.max(ESCALA_MIN, math.min(ESCALA_MAX, escala))
+  GoblinomicsOpcoes.escala = escala
+  janela:SetScale(escala)
+  -- esquerda e topo vêm em unidades da tela; a âncora da janela é medida na escala dela.
+  if esquerda and topo then
+    janela:ClearAllPoints()
+    janela:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", esquerda / escala, topo / escala)
+  end
+end
+
+local function criarAlca()
+  local salva = tonumber(GoblinomicsOpcoes.escala)
+  if salva and salva ~= 1 then janela:SetScale(math.max(ESCALA_MIN, math.min(ESCALA_MAX, salva))) end
+  local alca = CreateFrame("Button", nil, janela)
+  alca:SetSize(16, 16)
+  alca:SetPoint("BOTTOMRIGHT", -3, 3)
+  alca:SetFrameLevel((janela:GetFrameLevel() or 1) + 20)
+  alca:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+  alca:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+  alca:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+  alca:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  local function soltar(self) self:SetScript("OnUpdate", nil) end
+  alca:SetScript("OnMouseDown", function(self, qual)
+    local escala = janela:GetScale() or 1
+    local esquerda, topo = (janela:GetLeft() or 0) * escala, (janela:GetTop() or 0) * escala
+    if qual == "RightButton" then
+      aplicarEscala(1, esquerda, topo)
+      return
+    end
+    -- O cursor vem em pixels da tela; a largura da janela, em unidades da interface.
+    local tela = UIParent:GetEffectiveScale() or 1
+    local inicio = GetCursorPosition()
+    self:SetScript("OnUpdate", function()
+      local agora = GetCursorPosition()
+      aplicarEscala(escala + (agora - inicio) / (LARGURA * tela), esquerda, topo)
+    end)
+  end)
+  alca:SetScript("OnMouseUp", soltar)
+  alca:SetScript("OnHide", soltar)
+  alca:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Tamanho da janela")
+    GameTooltip:AddLine("Arraste para aumentar ou diminuir.", 1, 1, 1)
+    GameTooltip:AddLine("Clique direito: tamanho normal.", 1, 1, 1)
+    GameTooltip:Show()
+  end)
+  alca:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  janela.alca = alca
+end
+
+-- O que as duas aparências têm em comum: comportamento da janela, textos, linhas, opções e rodapé.
+local function criarConteudo()
+  janela:SetFrameStrata("MEDIUM")
+  if janela.SetToplevel then janela:SetToplevel(true) end
+  janela:EnableMouse(true)
+  janela:SetMovable(true)
+  janela:RegisterForDrag("LeftButton")
+  janela:SetScript("OnDragStart", janela.StartMoving)
+  janela:SetScript("OnDragStop", janela.StopMovingOrSizing)
+  janela:SetClampedToScreen(true)
+  _G["GoblinomicsJanela"] = janela
+  if UISpecialFrames then table.insert(UISpecialFrames, "GoblinomicsJanela") end
+  janela:EnableMouseWheel(true)
+  janela:SetScript("OnMouseWheel", function(_, sentido)
+    deslocamento = deslocamento - sentido * 3
+    desenhar()
+    -- A linha sob o mouse mudou de item: a dica aberta era do item anterior.
+    GameTooltip:Hide()
+    local listas = {janela.linhas, janela.leilao and janela.leilao.linhas}
+    for _, lista in pairs(listas) do
+      for _, linha in ipairs(lista) do
+        if linha:IsShown() and linha.IsMouseOver and linha:IsMouseOver() then
+          local aoEntrar = linha:GetScript("OnEnter")
+          if aoEntrar then aoEntrar(linha) end
+        end
+      end
+    end
+  end)
+
+  janela.cabecalho = texto(janela, "GameFontHighlightSmall", COR.apagado)
+  janela.cabecalho:SetPoint("TOPLEFT", P.margem + 4, P.topo + 50)
+  janela.cabecalho:SetWidth(LARGURA - 2 * P.margem - 8 - 150)
+  janela.cabecalho:SetHeight(26)
+  janela.cabecalho:SetJustifyV("TOP")
+  if janela.cabecalho.SetWordWrap then janela.cabecalho:SetWordWrap(true) end
+  janela.destaque = texto(janela, "GameFontNormal", COR.ouro)
+  janela.destaque:SetPoint("TOPLEFT", P.margem + 4, P.topo + 51)
+  janela.destaque:SetWidth(LARGURA - 2 * P.margem - 8 - 150)
+  janela.destaque:SetHeight(14)
+  janela.destaque:SetJustifyH("LEFT")
+  if janela.destaque.SetWordWrap then janela.destaque:SetWordWrap(false) end
+  -- Sobre o cabeçalho: com o texto cortado, o mouse mostra o texto inteiro.
+  local sobreOCabecalho = CreateFrame("Button", nil, janela)
+  sobreOCabecalho:SetPoint("TOPLEFT", P.margem + 4, P.topo + 50)
+  sobreOCabecalho:SetSize(LARGURA - 2 * P.margem - 8 - 150, 26)
+  sobreOCabecalho:SetScript("OnEnter", function(self)
+    if not janela.cabecalhoCortado then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+    if destaqueAtual ~= "" then GameTooltip:AddLine(destaqueAtual, 1, 0.82, 0, true) end
+    GameTooltip:AddLine(cabecalhoInteiro, 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  sobreOCabecalho:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  janela.sobreOCabecalho = sobreOCabecalho
+  -- Filtro por nome, à direita do cabeçalho.
+  local filtro = caixa(janela, 132, 30)
+  filtro:SetPoint("TOPRIGHT", -P.margem - 8, P.topo + 50)
+  filtro.dica = texto(filtro, "GameFontHighlightSmall", COR.apagado)
+  filtro.dica:SetPoint("LEFT", 6, 0)
+  filtro.dica:SetText("filtrar por nome")
+  filtro:SetScript("OnTextChanged", function(self)
+    local digitado = string.lower(self:GetText() or "")
+    if digitado == "" then self.dica:Show() else self.dica:Hide() end
+    if digitado ~= filtroAtual then
+      filtroAtual = digitado
+      deslocamento, selecionada = 0, nil
+      linhasDaAba = ordenar(filtrar(linhasCruas))
+      desenhar()
+    end
+  end)
+  janela.filtro = filtro
+  -- Títulos das colunas, alinhados com as das linhas.
+  janela.colunas, janela.titulosClicaveis = {}, {}
+  for k, c in ipairs({{28, 280, "LEFT"}, {312, 146, "RIGHT"}, {474, 200, "LEFT"}}) do
+    local t = texto(janela, "GameFontNormalSmall", COR.ouro)
+    t:SetPoint("TOPLEFT", P.margem + c[1], P.topo + 17)
+    t:SetWidth(c[2])
+    t:SetJustifyH(c[3])
+    janela.colunas[k] = t
+    -- Clicar no título ordena por essa coluna.
+    local sobre = CreateFrame("Button", nil, janela)
+    sobre:SetPoint("TOPLEFT", P.margem + c[1], P.topo + 19)
+    sobre:SetSize(c[2], 16)
+    sobre:SetScript("OnClick", function()
+      if not podeOrdenar then return end
+      local o = ordemDasAbas[abaAtual]
+      if not o or o.coluna ~= k then
+        ordemDasAbas[abaAtual] = {coluna = k, sentido = (k == 1) and 1 or -1}   -- nomes de A a Z; números do maior
+      elseif o.sentido == ((k == 1) and 1 or -1) then
+        o.sentido = -o.sentido
+      else
+        ordemDasAbas[abaAtual] = nil
+      end
+      deslocamento, selecionada = 0, nil
+      linhasDaAba = ordenar(filtrar(linhasCruas))
+      desenhar()
+    end)
+    sobre:SetScript("OnEnter", function(self)
+      if not podeOrdenar then return end
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:AddLine("Clique para ordenar por esta coluna", 1, 1, 1)
+      GameTooltip:Show()
+    end)
+    sobre:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    janela.titulosClicaveis[k] = sobre
+  end
+  janela.linhas = {}
+  for k = 1, LINHAS do janela.linhas[k] = criarLinha(k) end
+  -- Mensagem no meio da lista quando não há linha a mostrar.
+  janela.vazio = texto(janela, "GameFontHighlight", COR.apagado)
+  janela.vazio:SetPoint("TOP", janela, "TOPLEFT", LARGURA / 2, P.topo - 60)
+  janela.vazio:SetWidth(LARGURA - 2 * P.margem - 80)
+  janela.vazio:Hide()
+  janela.trilho = retangulo(janela, "BORDER", COR.trilho)
+  janela.trilho:SetPoint("TOPRIGHT", -P.margem + 6, P.topo)
+  janela.trilho:SetSize(4, LINHAS * ALTURA)
+  janela.cursor = retangulo(janela, "ARTWORK", COR.cursor)
+  janela.cursor:SetWidth(4)
+  janela.opcoes = criarOpcoes()
+  -- Se a aba Leilão não puder ser montada neste cliente, as outras abas continuam.
+  local feita, leilao = pcall(criarLeilao)
+  if feita then
+    janela.leilao = leilao
+  else
+    dizer("a aba Leilão não pôde ser montada: " .. tostring(leilao))
+  end
+
+  janela.pagina = texto(janela, "GameFontHighlightSmall", COR.apagado)
+  janela.pagina:SetPoint("BOTTOMRIGHT", -P.margem - 18, P.rodape + 6)
+  janela.acao = botao(janela, "", 290, function()
+    local aba = abaDe(abaAtual)
+    if aba.acao then
+      local ok, erro = pcall(aba.acao.fazer, linhasDaAba)
+      if not ok then dizer("não deu certo: " .. tostring(erro)) end
+    end
+  end)
+  janela.acao:SetPoint("BOTTOMLEFT", P.margem, P.rodape)
+  janela.alternar = botao(janela, "", 150, function()
+    local aba = abaDe(abaAtual)
+    if aba.alternar then
+      aba.alternar.fazer()
+      deslocamento, selecionada = 0, nil
+      montar()
+    end
+  end)
+  janela.alternar:SetPoint("LEFT", janela.acao, "RIGHT", 8, 0)
+  -- Segundo botão de alternar, para as abas com duas escolhas (Guia).
+  janela.alternar2 = botao(janela, "", 110, function()
+    local aba = abaDe(abaAtual)
+    if aba.alternar2 then
+      aba.alternar2.fazer()
+      deslocamento, selecionada = 0, nil
+      montar()
+    end
+  end)
+  janela.alternar2:SetPoint("LEFT", janela.alternar, "RIGHT", 8, 0)
+  janela.alternar2:Hide()
+  local feita, erro = pcall(criarAlca)
+  if not feita then dizer("a alça de tamanho não pôde ser montada: " .. tostring(erro)) end
+  janela:Hide()
+end
+
+-- ---- Aparência "jogo": moldura, botões e abas padrão do cliente ----
+
+local function criarNoEstiloDoJogo()
+  pele = "jogo"
+  local modelo
+  for _, tentativa in ipairs({"ButtonFrameTemplate", "BasicFrameTemplateWithInset", "BasicFrameTemplate"}) do
+    local ok, quadro = pcall(CreateFrame, "Frame", "GoblinomicsJanela", UIParent, tentativa)
+    if ok and quadro then janela, modelo = quadro, tentativa; break end
+  end
+  if not janela then error("nenhum modelo de moldura do jogo existe neste cliente") end
+  local comRetrato = modelo == "ButtonFrameTemplate"
+  -- Com a barra de botões do modelo, o quadro interno termina 26 pixels acima do fundo: é onde ficam os nossos.
+  P = {margem = 10, topo = comRetrato and -112 or -104, rodape = 4}
+  janela:SetSize(LARGURA, -P.topo + LINHAS * ALTURA + 34)
+  janela:SetPoint("CENTER", UIParent, "CENTER", 0, 30)
+
+  -- Título e, quando o modelo tem o círculo do retrato, a moeda dentro dele.
+  local titulo = "Goblinomics"
+  if janela.SetTitle then
+    pcall(janela.SetTitle, janela, titulo)
+  else
+    local t = janela.TitleText or (janela.TitleContainer and janela.TitleContainer.TitleText)
+    if t and t.SetText then t:SetText(titulo) end
+  end
+  if comRetrato then
+    local posto = janela.SetPortraitToAsset and pcall(janela.SetPortraitToAsset, janela, G.ICONE)
+    if not posto then
+      local retrato = (janela.PortraitContainer and janela.PortraitContainer.portrait) or janela.portrait or janela.Portrait
+      if retrato and retrato.SetTexture then retrato:SetTexture(G.ICONE) end
+    end
+  end
+
+  janela.estado = texto(janela, "GameFontHighlightSmall")
+  janela.estado:SetPoint("TOPLEFT", comRetrato and 66 or 14, -36)
+  local atualizar = botao(janela, "Atualizar preços", 130, function() G.recarregar() end)
+  atualizar:SetPoint("TOPRIGHT", -10, -30)
+  janela.botaoOpcoes = botao(janela, "Opções", 64, function() abrirOculta("opcoes") end)
+  janela.botaoOpcoes:SetPoint("RIGHT", atualizar, "LEFT", -6, 0)
+  janela.botaoAjuda = botao(janela, "Guia", 44, function() abrirOculta("ajuda") end)
+  janela.botaoAjuda:SetPoint("RIGHT", janela.botaoOpcoes, "LEFT", -6, 0)
+  janela.estado:SetWidth(380)
+  if janela.estado.SetWordWrap then janela.estado:SetWordWrap(false) end
+  janela.estado:SetJustifyH("LEFT")
+
+  -- Abas penduradas embaixo da janela, como nas janelas do próprio jogo.
+  local abas, anterior = {}, nil
+  for k, aba in ipairs(ABAS_VISIVEIS) do
+    local b
+    for _, tentativa in ipairs({"PanelTabButtonTemplate", "CharacterFrameTabButtonTemplate"}) do
+      local ok, feito = pcall(CreateFrame, "Button", "GoblinomicsJanelaTab" .. k, janela, tentativa)
+      if ok and feito then b = feito; break end
+    end
+    if not b then error("nenhum modelo de aba do jogo existe neste cliente") end
+    b:SetID(k)
+    b:SetText(aba.rotulo)
+    if PanelTemplates_TabResize then pcall(PanelTemplates_TabResize, b, 0) end
+    if anterior then
+      -- As abas novas encostam uma na outra; as antigas se sobrepõem um pouco.
+      b:SetPoint("LEFT", anterior, "RIGHT", b.LeftActive and 1 or -15, 0)
+    else
+      b:SetPoint("TOPLEFT", janela, "BOTTOMLEFT", 11, 2)
+    end
+    b:SetScript("OnClick", function() trocarAba(aba.chave) end)
+    b.chave = aba.chave
+    abas[k], anterior = b, b
+  end
+  janela.Tabs, janela.numTabs = abas, #abas
+  if PanelTemplates_SetNumTabs then pcall(PanelTemplates_SetNumTabs, janela, #abas) end
+  janela.marcarAbas = function()
+    local marcada = false
+    for k, b in ipairs(abas) do
+      if b.chave == abaAtual and PanelTemplates_SetTab then pcall(PanelTemplates_SetTab, janela, k); marcada = true end
+    end
+    -- No Guia e nas Opções nenhuma aba da fileira fica marcada.
+    if not marcada and PanelTemplates_SetTab then pcall(PanelTemplates_SetTab, janela, 0) end
+  end
+  criarConteudo()
+end
+
+-- ---- Aparência "lisa": escura e dourada, como o site ----
+
+local function criarLisa()
+  pele = "lisa"
+  P = {margem = 14, topo = -132, rodape = 11}
+  janela = CreateFrame("Frame", nil, UIParent)
+  janela:SetSize(LARGURA, -P.topo + LINHAS * ALTURA + 60)
+  janela:SetPoint("CENTER", UIParent, "CENTER", 0, 30)
+  retangulo(janela, "BACKGROUND", COR.fundo):SetAllPoints(janela)
+  contornar(janela, COR.borda)
+
+  -- Faixa do título: ícone, nome, estado dos dados, atualizar e fechar.
+  local faixa = retangulo(janela, "BORDER", COR.faixa)
+  faixa:SetPoint("TOPLEFT", 1, -1)
+  faixa:SetPoint("TOPRIGHT", -1, -1)
+  faixa:SetHeight(42)
+  local icone = janela:CreateTexture(nil, "ARTWORK")
+  icone:SetSize(28, 28)
+  icone:SetPoint("TOPLEFT", P.margem, -8)
+  icone:SetTexture(G.ICONE)
+  local titulo = texto(janela, "GameFontNormalLarge", COR.ouro)
+  titulo:SetPoint("LEFT", icone, "RIGHT", 8, 0)
+  titulo:SetText("Goblinomics")
+  janela.estado = texto(janela, "GameFontHighlightSmall", COR.apagado)
+  janela.estado:SetPoint("LEFT", titulo, "RIGHT", 14, -1)
+  local fechar = botao(janela, "X", 24, function() janela:Hide() end)
+  fechar:SetPoint("TOPRIGHT", -P.margem, -10)
+  local atualizar = botao(janela, "Atualizar", 76, function() G.recarregar() end)
+  atualizar:SetPoint("RIGHT", fechar, "LEFT", -8, 0)
+  janela.botaoOpcoes = botao(janela, "Opções", 58, function() abrirOculta("opcoes") end)
+  janela.botaoOpcoes:SetPoint("RIGHT", atualizar, "LEFT", -6, 0)
+  janela.botaoAjuda = botao(janela, "Guia", 44, function() abrirOculta("ajuda") end)
+  janela.botaoAjuda:SetPoint("RIGHT", janela.botaoOpcoes, "LEFT", -6, 0)
+  janela.estado:SetWidth(320)
+  if janela.estado.SetWordWrap then janela.estado:SetWordWrap(false) end
+  janela.estado:SetJustifyH("LEFT")
+
+  -- Abas: texto, com um traço dourado sob a que está aberta.
+  local sobAbas = retangulo(janela, "BORDER", {COR.borda[1], COR.borda[2], COR.borda[3], 0.45})
+  sobAbas:SetPoint("TOPLEFT", 1, -72)
+  sobAbas:SetPoint("TOPRIGHT", -1, -72)
+  sobAbas:SetHeight(1)
+  local abas = {}
+  for k, aba in ipairs(ABAS_VISIVEIS) do
+    local b = CreateFrame("Button", nil, janela)
+    local passoDaAba = math.floor((LARGURA - 2 * P.margem) / #ABAS_VISIVEIS)
+    b:SetSize(passoDaAba - 2, 28)
+    b:SetPoint("TOPLEFT", P.margem + (k - 1) * passoDaAba, -44)
+    b.fundo = retangulo(b, "BACKGROUND", {1, 0.82, 0, 0.07})
+    b.fundo:SetAllPoints(b)
+    b.sublinhado = retangulo(b, "ARTWORK", COR.ouro)
+    b.sublinhado:SetPoint("BOTTOMLEFT")
+    b.sublinhado:SetPoint("BOTTOMRIGHT")
+    b.sublinhado:SetHeight(2)
+    local realce = retangulo(b, "HIGHLIGHT", COR.realce)
+    realce:SetAllPoints(b)
+    b.rotulo = texto(b, "GameFontNormal")
+    b.rotulo:SetPoint("CENTER")
+    b.rotulo:SetText(aba.rotulo)
+    b.chave = aba.chave
+    b:SetScript("OnClick", function() trocarAba(aba.chave) end)
+    abas[k] = b
+  end
+  janela.marcarAbas = function()
+    for _, b in ipairs(abas) do
+      local ativa = b.chave == abaAtual
+      b.rotulo:SetTextColor(unpack(ativa and COR.ouro or COR.apagado))
+      if ativa then b.sublinhado:Show(); b.fundo:Show() else b.sublinhado:Hide(); b.fundo:Hide() end
+    end
+  end
+  local rodape = retangulo(janela, "BORDER", COR.faixa)
+  rodape:SetPoint("BOTTOMLEFT", 1, 1)
+  rodape:SetPoint("BOTTOMRIGHT", -1, 1)
+  rodape:SetHeight(44)
+  criarConteudo()
+end
+
+local function criar()
+  if GoblinomicsOpcoes.pele ~= "lisa" then
+    local ok, erro = pcall(criarNoEstiloDoJogo)
+    if ok then return end
+    -- Algum modelo do jogo faltou ou se comportou diferente: esconde o que ficou pela metade e usa a lisa.
+    dizer("a aparência do jogo falhou (" .. tostring(erro) .. "); usando a lisa.")
+    if janela then janela:Hide() end
+    janela = nil
+  end
+  criarLisa()
+end
+
+-- Abre ou fecha a janela; com uma aba pedida, abre nela.
+function G.alternarJanela(aba)
+  if not janela then criar() end
+  if janela:IsShown() and not aba then
+    janela:Hide()
+  else
+    if aba then abaAtual, deslocamento, selecionada = aba, 0, nil end
+    montar()
+    janela:Show()
+  end
+end
+
+-- ---- No vendedor: o que ele vende que rende no leilão ----
+
+local function precoNoVendedor(k)
+  -- A interface nova devolve uma tabela; a antiga, vários valores.
+  if C_MerchantFrame and C_MerchantFrame.GetItemInfo then
+    local info = C_MerchantFrame.GetItemInfo(k)
+    if info then return info.price, info.stackCount or 1, info.numAvailable end
+  end
+  if GetMerchantItemInfo then
+    local _, _, preco, lote, disponiveis = GetMerchantItemInfo(k)
+    return preco, lote or 1, disponiveis
+  end
+  return nil
+end
+
+-- Para a leitura dos preços em Favor, que fica mais acima no arquivo.
+G.precoEmCobreNoVendedor = function(k) return (precoNoVendedor(k)) end
+
+local function olharVendedor()
+  if not GetMerchantNumItems or not GetMerchantItemLink then return end
+  local achados = {}
+  for k = 1, GetMerchantNumItems() do
+    local link = GetMerchantItemLink(k)
+    local id = link and tonumber(string.match(link, "item:(%d+)"))
+    local i = id and D.itens[id]
+    local preco, lote, disponiveis = precoNoVendedor(k)
+    if i and i.m and preco and preco > 0 then
+      local custo = preco / (lote or 1)
+      local lucro = i.m * (1 - TAXA) - custo
+      -- Só o que tem saída e sobra de pelo menos 20% sobre o que se paga aqui.
+      if i.d and i.d >= 1 and lucro > custo * 0.2 then
+        achados[#achados + 1] = {link = link, custo = custo, venda = i.m, lucro = lucro, d = i.d, limitado = disponiveis and disponiveis > 0}
+      end
+    end
+  end
+  if #achados == 0 then return end
+  table.sort(achados, function(a, b) return a.lucro > b.lucro end)
+  dizer("este vendedor tem " .. #achados .. (#achados == 1 and " item que rende" or " itens que rendem") .. " no leilão:")
+  for k = 1, math.min(5, #achados) do
+    local a = achados[k]
+    dizer("  " .. a.link .. " custa " .. moeda(a.custo) .. ", vende a " .. moeda(a.venda) .. " (~" .. numero(a.d, true) .. "/dia)"
+      .. (a.limitado and (OURO .. " · estoque limitado|r") or ""))
+  end
+end
+
+-- Lê os preços em Favor do vendedor aberto e avisa quando há novidade. Na abertura, parte dos itens pode ainda
+-- não ter chegado do servidor (vêm sem link): por isso a leitura se repete quando o vendedor atualiza a lista
+-- e, de novo, um e três segundos depois.
+local function lerEAvisar()
+  if MerchantFrame and MerchantFrame.IsShown and not MerchantFrame:IsShown() then return end
+  local leu, novos = pcall(lerPrecosEmFavor)
+  if leu and novos > 0 then
+    dizer("li " .. novos .. (novos == 1 and " preço" or " preços") .. " em Merchant's Favor deste vendedor. A lista fica na aba Favor.")
+  elseif not leu then
+    dizer("a leitura dos preços em Favor falhou: " .. tostring(novos))
+  end
+end
+G.lerEAvisar = lerEAvisar
+
+local quadro = CreateFrame("Frame")
+quadro:RegisterEvent("MERCHANT_SHOW")
+pcall(quadro.RegisterEvent, quadro, "MERCHANT_UPDATE")
+quadro:SetScript("OnEvent", function(_, evento)
+  lerEAvisar()
+  if evento == "MERCHANT_UPDATE" then return end
+  if C_Timer and C_Timer.After then
+    C_Timer.After(1, lerEAvisar)
+    C_Timer.After(3, lerEAvisar)
+  end
+  if GoblinomicsOpcoes and GoblinomicsOpcoes.vendedor == false then return end
+  local ok, erro = pcall(olharVendedor)
+  if not ok then dizer("a leitura do vendedor falhou: " .. tostring(erro)) end
+end)
